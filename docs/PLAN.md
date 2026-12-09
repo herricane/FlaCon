@@ -45,6 +45,8 @@ data/         platforms.toml（域名池）、seeds.json（种子 IP）
 后续：`crates/ffi`（uniffi，供 Android 使用）、`apps/gui`（Tauri 桌面）、`apps/android`。
 
 ## 阶段
+发布流程已提前搭好：推送 `v*` 标签后 GitHub Actions 自动构建 macOS（universal）、Windows、Linux（musl 静态）二进制并发布到 Releases（`-alpha` 等带横线的版本标为预发布）。启动时各组并行测速，约 3 秒全部选点完成。
+
 | 阶段 | 内容 | 验收 |
 |---|---|---|
 | 0 | workspace、release 体积优化、tracing、CI | 能编译出空壳 CLI |
@@ -53,4 +55,4 @@ data/         platforms.toml（域名池）、seeds.json（种子 IP）
 | 3 | PS 域名池（平台 ID `ps`）、SOCKS5 上游 | PS 真机实测 |
 | 4 | Tauri 桌面 GUI | Win/Mac 启停、实时状态 |
 | 5 | uniffi + Android Compose（前台服务） | 真机联调 |
-| 6 | 远程配置 + 镜像、README / 合规声明、打包发布 | GitHub Release |
+| 6 | 远程配置 + 镜像、合规声明、macOS 签名公证 / Windows 签名、安装包 | 正式版 GitHub Release |

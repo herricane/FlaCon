@@ -18,23 +18,31 @@
 
 - 一台和 Switch 在**同一个局域网**里的电脑（macOS 或 Windows），运行期间要保持开机。"同一个局域网"指接在同一台路由器上，不要求连同一个 WiFi：比如电脑插网线、Switch 连 WiFi 也可以。但**访客网络**或开了 **AP 隔离**的 WiFi 不行，那样设备之间互相访问不到。
 - 关闭电脑上的代理软件（Clash、Surge 等），**包括 TUN / 虚拟网卡模式和系统代理**。不关的话测速和下载路径都不准，见[常见问题](#常见问题)。
-- 安装 Rust 工具链（只编译时需要）：<https://rustup.rs>，或者 macOS 上用 `brew install rust`。
+### 1. 下载
 
-### 1. 编译
+从 [Releases](https://github.com/herricane/FlaCon/releases) 下载对应系统的压缩包并解压：
 
-在项目根目录运行：
+| 系统 | 文件 |
+|---|---|
+| macOS（Apple 芯片和 Intel 通用） | `flacon-<版本>-macos-universal.tar.gz` |
+| Windows | `flacon-<版本>-windows-x86_64.zip` |
+| Linux（x86_64） | `flacon-<版本>-linux-x86_64.tar.gz` |
 
-```bash
-cargo build --release
-```
-
-生成的程序在 `target/release/flacon`（Windows 上是 `target\release\flacon.exe`），下面的命令都在项目根目录运行。
+只有一个程序文件，不用安装，也不依赖其它软件。想自己从源码编译见[开发](#开发)。
 
 ### 2. 启动
 
+**Windows**：双击 `flacon.exe`，会打开一个命令行窗口，使用期间不要关闭。
+
+**macOS / Linux**：在解压出的文件夹里打开终端，运行：
+
 ```bash
-./target/release/flacon run
+./flacon
 ```
+
+> macOS 会拦截从网上下载、未经苹果公证的程序（提示"无法打开，因为无法验证开发者"）。在该文件夹里运行一次 `xattr -d com.apple.quarantine flacon` 再启动即可；或者在第一次被拦截后，到 系统设置 → 隐私与安全性 里点"仍要打开"。
+
+不带参数运行 `flacon` 等同于 `flacon run`。
 
 不需要准备配置文件，直接用默认配置：监听 8080 端口，开启域名日志。启动后会打印类似下面的内容（程序输出为英文），**记下 "Server"（服务器）和 "Port"（端口）**：
 
@@ -48,9 +56,9 @@ On your Switch: System Settings → Internet → Internet Settings → (your net
   Proxy Settings: On    Server: 192.168.1.23    Port: 8080    Authentication: Off
 ```
 
-之后它会在后台给各节点测速，大约 10 秒，每组打印一行 `node selected`（选点完成）就生效了。测速完成前 Switch 也能正常联网，只是还没走加速节点。
+之后它会在后台给各节点测速，只需几秒，每组打印一行 `node selected`（选点完成）就生效了。测速完成前 Switch 也能正常联网，只是还没走加速节点。
 
-之后它会自动维护节点：先通过多地区节点发现补充候选节点（约 25 秒）并重新测速；运行期间每 10 分钟重测一次，只有新节点比当前快 20% 以上才切换；如果正在用的节点连不上，会立刻切到备用节点。
+之后它会自动维护节点：后台通过多地区节点发现补充候选节点（约 25 秒）并重新测速，发现明显更快的节点才切换，期间加速不中断；运行期间每 10 分钟重测一次，只有新节点比当前快 20% 以上才切换；如果正在用的节点连不上，会立刻切到备用节点。
 
 如果提示 8080 端口被占用，可以临时换一个端口：`flacon run --port 8081`；或者永久修改：`flacon config set port 8081`。见[配置](#配置)。
 
@@ -83,7 +91,7 @@ Switch 下载时不显示实时速度，所以用**下载同一个游戏的耗�
 运行期间可以另开一个终端查看状态：
 
 ```bash
-./target/release/flacon status
+./flacon status
 ```
 
 ```
@@ -193,7 +201,10 @@ flacon config set platforms all     # 默认加速所有支持的平台
 
 ## 开发
 
+从源码编译需要 Rust 工具链：<https://rustup.rs>，或者 macOS 上用 `brew install rust`。
+
 ```bash
+cargo build --release                                   # 生成 target/release/flacon
 cargo test --workspace                                  # 测试
 cargo clippy --workspace --all-targets -- -D warnings   # 静态检查
 cargo fmt --all                                         # 格式化

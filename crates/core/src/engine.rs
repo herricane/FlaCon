@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
+use tokio::task::JoinSet;
 
 use crate::candidates;
 use crate::catalog::Group;
@@ -271,97 +272,110 @@ impl Engine {
         new
     }
 
-    /// Probes all groups and updates selections using the hysteresis rule.
-    pub async fn probe_all(&self) {
+    /// Probes all groups and updates their selections.
+    pub async fn probe_all(self: &Arc<Self>) {
+        // Groups are probed in parallel, so startup takes about as long as the slowest group
+        let mut set = JoinSet::new();
+        for idx in 0..self.groups.len() {
+            let this = Arc::clone(self);
+            set.spawn(async move { this.probe_group(&this.groups[idx]).await });
+        }
+        while let Some(joined) = set.join_next().await {
+            if let Err(e) = joined {
+                tracing::error!("probe task panicked: {e}");
+            }
+        }
+    }
+
+    /// Probes one group and updates its selection under the hysteresis rule.
+    async fn probe_group(&self, group: &Group) {
         let dns_timeout = Duration::from_millis(self.config.probe.timeout_ms);
-        for group in &self.groups {
-            let started = Instant::now();
-            let mut cands = candidates::gather(group, &self.seeds, dns_timeout).await;
-            let current = read(&self.state)
-                .get(&group.id)
-                .and_then(|s| s.selection.clone());
-            // Add discovered nodes and the currently selected ones (so they are re-measured every round)
-            let mut seen: HashSet<IpAddr> = cands.ips.iter().copied().collect();
-            let extra: Vec<IpAddr> = read(&self.discovered)
-                .get(&group.id)
-                .into_iter()
-                .flatten()
-                .copied()
-                .chain(current.iter().flat_map(|s| s.ips().collect::<Vec<_>>()))
-                .collect();
-            for ip in extra {
-                if seen.insert(ip) {
-                    cands.ips.push(ip);
-                }
+        let started = Instant::now();
+        let mut cands = candidates::gather(group, &self.seeds, dns_timeout).await;
+        let current = read(&self.state)
+            .get(&group.id)
+            .and_then(|s| s.selection.clone());
+        // Add discovered nodes and the currently selected ones (so they are re-measured every round)
+        let mut seen: HashSet<IpAddr> = cands.ips.iter().copied().collect();
+        let extra: Vec<IpAddr> = read(&self.discovered)
+            .get(&group.id)
+            .into_iter()
+            .flatten()
+            .copied()
+            .chain(current.iter().flat_map(|s| s.ips().collect::<Vec<_>>()))
+            .collect();
+        for ip in extra {
+            if seen.insert(ip) {
+                cands.ips.push(ip);
             }
+        }
 
-            let target = match Target::for_group(group) {
-                Ok(t) => t,
-                Err(e) => {
-                    tracing::error!(group = %group.id, "cannot build probe target: {e:#}");
-                    continue;
-                }
-            };
-            let results = prober::probe_ips(&target, &cands.ips, &self.config.probe).await;
-
-            // Nodes that probed OK leave cooldown
-            {
-                let mut bad = lock(&self.bad);
-                for r in results.iter().filter(|r| selector::score(r).is_some()) {
-                    bad.remove(&r.ip);
-                }
+        let target = match Target::for_group(group) {
+            Ok(t) => t,
+            Err(e) => {
+                tracing::error!(group = %group.id, "cannot build probe target: {e:#}");
+                return;
             }
+        };
+        let results = prober::probe_ips(&target, &cands.ips, &self.config.probe).await;
 
-            let first = current.is_none();
-            let outcome = selector::reselect(
-                &results,
-                current.as_ref().map(|s| s.primary),
-                self.config.probe.switch_margin(),
-                BACKUPS,
-            );
-            let usable = selector::rank(&results).len();
-            let elapsed_ms = started.elapsed().as_millis() as u64;
-            let mut state = write(&self.state);
-            let st = state.entry(group.id.clone()).or_default();
-            st.last_probe = Some(Instant::now());
-            st.candidates = cands.ips.len();
-            match outcome {
-                Reselect::Switched(sel) => {
-                    if first {
-                        tracing::info!(
-                            group = %group.id, primary = %sel.primary,
-                            score_ms = format_args!("{:.0}", sel.score), backups = ?sel.backups,
-                            usable, candidates = cands.ips.len(), elapsed_ms, "node selected"
-                        );
-                    } else {
-                        st.switches += 1;
-                        self.stats.reselected();
-                        tracing::info!(
-                            group = %group.id,
-                            from = %current.as_ref().map_or_else(|| "-".to_owned(), |s| s.primary.to_string()),
-                            to = %sel.primary,
-                            score_ms = format_args!("{:.0}", sel.score),
-                            "switched primary after re-probe"
-                        );
-                    }
-                    st.selection = Some(sel);
-                }
-                Reselect::Kept(sel) => {
-                    tracing::debug!(
+        // Nodes that probed OK leave cooldown
+        {
+            let mut bad = lock(&self.bad);
+            for r in results.iter().filter(|r| selector::score(r).is_some()) {
+                bad.remove(&r.ip);
+            }
+        }
+
+        let first = current.is_none();
+        let outcome = selector::reselect(
+            &results,
+            current.as_ref().map(|s| s.primary),
+            self.config.probe.switch_margin(),
+            BACKUPS,
+        );
+        let usable = selector::rank(&results).len();
+        let elapsed_ms = started.elapsed().as_millis() as u64;
+        let mut state = write(&self.state);
+        let st = state.entry(group.id.clone()).or_default();
+        st.last_probe = Some(Instant::now());
+        st.candidates = cands.ips.len();
+        match outcome {
+            Reselect::Switched(sel) => {
+                if first {
+                    tracing::info!(
                         group = %group.id, primary = %sel.primary,
-                        score_ms = format_args!("{:.0}", sel.score), usable, elapsed_ms,
-                        "re-probed, keeping primary"
+                        score_ms = format_args!("{:.0}", sel.score), backups = ?sel.backups,
+                        usable, candidates = cands.ips.len(), elapsed_ms, "node selected"
                     );
-                    st.selection = Some(sel);
-                }
-                Reselect::None => {
-                    tracing::warn!(
+                } else {
+                    st.switches += 1;
+                    self.stats.reselected();
+                    tracing::info!(
                         group = %group.id,
-                        candidates = cands.ips.len(),
-                        "no usable node, group falls back to system DNS"
+                        from = %current.as_ref().map_or_else(|| "-".to_owned(), |s| s.primary.to_string()),
+                        to = %sel.primary,
+                        score_ms = format_args!("{:.0}", sel.score),
+                        "switched primary after re-probe"
                     );
-                    st.selection = None;
                 }
+                st.selection = Some(sel);
+            }
+            Reselect::Kept(sel) => {
+                tracing::debug!(
+                    group = %group.id, primary = %sel.primary,
+                    score_ms = format_args!("{:.0}", sel.score), usable, elapsed_ms,
+                    "re-probed, keeping primary"
+                );
+                st.selection = Some(sel);
+            }
+            Reselect::None => {
+                tracing::warn!(
+                    group = %group.id,
+                    candidates = cands.ips.len(),
+                    "no usable node, group falls back to system DNS"
+                );
+                st.selection = None;
             }
         }
     }

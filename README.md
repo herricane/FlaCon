@@ -18,23 +18,31 @@ A game console download accelerator that runs entirely on your own machine. It p
 
 - A computer (macOS or Windows) on the **same local network** as the Switch, kept on while FlaCon runs. "Same local network" means connected to the same router. They don't have to be on the same Wi-Fi: a wired computer and a Switch on Wi-Fi works too. A **guest network** or Wi-Fi with **AP/client isolation** does not work, because devices can't reach each other there.
 - Turn off proxy software on the computer (Clash, Surge, etc.), **including TUN / virtual network adapter mode and system proxy**. Otherwise both the probing and the download path are skewed, see the [FAQ](#faq).
-- Install the Rust toolchain (only needed to build): <https://rustup.rs>, or `brew install rust` on macOS.
+### 1. Download
 
-### 1. Build
+Download the archive for your system from [Releases](https://github.com/herricane/FlaCon/releases) and extract it:
 
-From the project root:
+| System | File |
+|---|---|
+| macOS (Apple silicon and Intel) | `flacon-<version>-macos-universal.tar.gz` |
+| Windows | `flacon-<version>-windows-x86_64.zip` |
+| Linux (x86_64) | `flacon-<version>-linux-x86_64.tar.gz` |
 
-```bash
-cargo build --release
-```
-
-The binary is `target/release/flacon` (`target\release\flacon.exe` on Windows). The commands below are run from the project root.
+It's a single program with no installer and nothing else to install. To build from source instead, see [Development](#development).
 
 ### 2. Start
 
+**Windows**: double-click `flacon.exe`. A console window opens; keep it open while you play.
+
+**macOS / Linux**: open a terminal in the extracted folder and run:
+
 ```bash
-./target/release/flacon run
+./flacon
 ```
+
+> macOS blocks programs downloaded from the internet that aren't notarized by Apple ("cannot be opened because the developer cannot be verified"). Run `xattr -d com.apple.quarantine flacon` once in that folder, then start it again. Alternatively, after the first attempt, go to System Settings → Privacy & Security and click "Allow Anyway".
+
+`flacon` with no arguments is the same as `flacon run`.
 
 No config file is needed; the defaults listen on port 8080 with the domain log enabled. On startup it prints something like the following. **Note the Server and Port**:
 
@@ -48,10 +56,10 @@ On your Switch: System Settings → Internet → Internet Settings → (your net
   Proxy Settings: On    Server: 192.168.1.23    Port: 8080    Authentication: Off
 ```
 
-It then probes the nodes in the background, which takes about 10 seconds. Acceleration is active once each group logs a `node selected` line. Until then the Switch can still go online, it just doesn't use the accelerated nodes yet.
+It then probes the nodes in the background, which takes a few seconds. Acceleration is active once each group logs a `node selected` line. Until then the Switch can still go online, it just doesn't use the accelerated nodes yet.
 
 After that, FlaCon maintains the nodes automatically:
-- It runs multi-region discovery to find more candidate nodes (about 25 seconds) and probes again.
+- In the background, it runs multi-region discovery to find more candidate nodes (about 25 seconds) and probes again, switching only if it finds a clearly faster node. Acceleration keeps working throughout.
 - While running, it re-probes every 10 minutes, and only switches when a new node is more than 20% faster than the current one.
 - If the node in use becomes unreachable, it switches to a backup immediately.
 
@@ -86,7 +94,7 @@ The Switch doesn't show a live download speed, so compare **the time it takes to
 While it runs, check the status from another terminal:
 
 ```bash
-./target/release/flacon status
+./flacon status
 ```
 
 ```
@@ -197,7 +205,10 @@ That's how proxy mode works: all of the console's traffic goes through the proxy
 
 ## Development
 
+Building from source needs the Rust toolchain: <https://rustup.rs>, or `brew install rust` on macOS.
+
 ```bash
+cargo build --release                                   # binary at target/release/flacon
 cargo test --workspace                                  # tests
 cargo clippy --workspace --all-targets -- -D warnings   # lints
 cargo fmt --all                                         # formatting

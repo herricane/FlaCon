@@ -26,8 +26,9 @@ struct Cli {
     #[arg(short, long, global = true, value_name = "FILE")]
     config: Option<PathBuf>,
 
+    /// Defaults to `run` (so double-clicking the program starts the proxy)
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -62,7 +63,7 @@ enum Command {
 }
 
 /// Platform selection shared by run / probe / discover.
-#[derive(Debug, Args)]
+#[derive(Debug, Default, Args)]
 struct PlatformArg {
     /// Platform to accelerate for this run: switch, or all (comma-separated for several).
     /// Defaults to the `platforms` setting (switch unless changed with `flacon config set platforms`)
@@ -78,7 +79,7 @@ impl PlatformArg {
     }
 }
 
-#[derive(Debug, Args)]
+#[derive(Debug, Default, Args)]
 struct RunArgs {
     #[command(flatten)]
     platform: PlatformArg,
@@ -139,12 +140,15 @@ async fn main() -> Result<()> {
     // An explicitly given config file must exist; a missing file at the default location means defaults
     let explicit = cli.config.is_some();
     let config_path = cli.config.unwrap_or_else(Config::default_path);
-    if let Command::Config(cmd) = cli.command {
+    let command = cli
+        .command
+        .unwrap_or_else(|| Command::Run(RunArgs::default()));
+    if let Command::Config(cmd) = command {
         return config_cmd::run(&config_path, explicit, cmd);
     }
     let mut config = Config::load(&config_path, explicit)?;
 
-    match cli.command {
+    match command {
         Command::Run(args) => {
             args.platform.apply(&mut config);
             if let Some(port) = args.port {
@@ -192,7 +196,7 @@ mod tests {
         let cli = Cli::try_parse_from(["flacon", "-vv", "probe", "-g", "switch-atum", "-n", "3"])
             .unwrap();
         assert_eq!(cli.verbose, 2);
-        let Command::Probe(args) = cli.command else {
+        let Command::Probe(args) = cli.command.unwrap() else {
             panic!("expected probe");
         };
         assert_eq!(args.groups, ["switch-atum"]);
@@ -200,10 +204,21 @@ mod tests {
     }
 
     #[test]
+    fn no_subcommand_means_run() {
+        assert!(Cli::try_parse_from(["flacon"]).unwrap().command.is_none());
+        assert!(
+            Cli::try_parse_from(["flacon", "-v"])
+                .unwrap()
+                .command
+                .is_none()
+        );
+    }
+
+    #[test]
     fn parses_platform_argument() {
         let mut config = Config::default();
         let cli = Cli::try_parse_from(["flacon", "run", "All", "-p", "8888"]).unwrap();
-        let Command::Run(args) = cli.command else {
+        let Command::Run(args) = cli.command.unwrap() else {
             panic!("expected run");
         };
         args.platform.apply(&mut config);
@@ -211,14 +226,14 @@ mod tests {
         assert_eq!(args.port, Some(8888));
 
         let cli = Cli::try_parse_from(["flacon", "probe", "switch", "-g", "switch-sun"]).unwrap();
-        let Command::Probe(args) = cli.command else {
+        let Command::Probe(args) = cli.command.unwrap() else {
             panic!("expected probe");
         };
         assert_eq!(args.platform.platform.as_deref(), Some("switch"));
 
         // Without an argument the setting is kept
         let cli = Cli::try_parse_from(["flacon", "run"]).unwrap();
-        let Command::Run(args) = cli.command else {
+        let Command::Run(args) = cli.command.unwrap() else {
             panic!("expected run");
         };
         args.platform.apply(&mut config);
@@ -229,7 +244,7 @@ mod tests {
     fn parses_run_and_config() {
         let cli = Cli::try_parse_from(["flacon", "run", "--port", "8888"]).unwrap();
         assert!(matches!(
-            cli.command,
+            cli.command.unwrap(),
             Command::Run(RunArgs {
                 port: Some(8888),
                 ..
@@ -238,7 +253,7 @@ mod tests {
         assert!(Cli::try_parse_from(["flacon", "run", "-p", "1", "-l", "0.0.0.0:2"]).is_err());
 
         let cli = Cli::try_parse_from(["flacon", "config", "set", "domain_log", ""]).unwrap();
-        let Command::Config(ConfigCmd::Set { key, value }) = cli.command else {
+        let Command::Config(ConfigCmd::Set { key, value }) = cli.command.unwrap() else {
             panic!("expected config set");
         };
         assert_eq!((key.as_str(), value.as_str()), ("domain_log", ""));
