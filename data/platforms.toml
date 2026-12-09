@@ -13,12 +13,20 @@
 #   scheme     "https" (default, port 443) or "http" (port 80).
 #   tls_ca     Bundled CA used to verify certificates; the public roots (webpki-roots) if omitted.
 #
+# Each platform may list [[platforms.setup]] entries (console, path, values) telling users how to
+# point that console at the proxy; {host} and {port} in `values` are filled in at startup.
+#
 # The domain lists come from public sources plus DNS measurements (2026-12-09) and may be
 # incomplete; they are refined using the domain log written by `flacon run`.
 
 [[platforms]]
 id = "switch"
 name = "Nintendo Switch"
+
+[[platforms.setup]]
+console = "Switch"
+path = "System Settings → Internet → Internet Settings → (your network) → Change Settings → Proxy Settings"
+values = "Proxy Settings: On    Server: {host}    Port: {port}    Authentication: Off"
 
 # Switch CDN certificates are issued by Nintendo's private CA "Nintendo Class 2 CA - G3"
 # (SANs cover *.hac.lp1.d4c.nintendo.net etc.) and cannot be verified with the public roots.
@@ -46,3 +54,64 @@ id = "switch-aqua"
 description = "Content metadata (Akamai e4835.b.akamaiedge.net)"
 domains = ["aqua.hac.lp1.d4c.nintendo.net"]
 tls_ca = "nintendo-class2-g3"
+
+[[platforms]]
+id = "ps"
+name = "PlayStation 4 / PlayStation 5"
+
+[[platforms.setup]]
+console = "PS5"
+path = "Settings → Network → Settings → Set Up Internet Connection → (your network, press Options) → Advanced Settings"
+values = "Proxy Server: Use    Address: {host}    Port Number: {port}"
+
+[[platforms.setup]]
+console = "PS4"
+path = "Settings → Network → Set Up Internet Connection → Use Wi-Fi / Use a LAN Cable → Custom (leave other settings Automatic / Do Not Specify / Do Not Use)"
+values = "Proxy Server: Use    Address: {host}    Port Number: {port}"
+
+# PS game and update downloads are plain HTTP (port 80); the consoles verify package signatures
+# themselves. Game downloads (gs2 / gst) are steered by region across several CDNs (measured
+# 2026-12-09): domestic CDNs inside mainland China, and CloudFront / Akamai / Fastly / Google
+# elsewhere. Nodes from every vendor serve these host names, so the best one can be picked
+# across vendors. Several mainland nodes do not serve HTTPS for them, so these groups are only
+# used for HTTP (see Engine::route).
+
+[[platforms.groups]]
+id = "ps-gs2"
+description = "PS4 game and patch downloads (multi-CDN)"
+domains = ["gs2.ww.prod.dl.playstation.net"]
+scheme = "http"
+
+[[platforms.groups]]
+id = "ps-gst"
+description = "PS5 game and patch downloads (multi-CDN)"
+domains = ["gst.prod.dl.playstation.net"]
+scheme = "http"
+
+[[platforms.groups]]
+id = "ps4-update"
+description = "PS4 system updates (Akamai a192.h.akamai.net)"
+domains = [
+    "dus01.ps4.update.playstation.net",
+    "djp01.ps4.update.playstation.net",
+    "deu01.ps4.update.playstation.net",
+    "duk01.ps4.update.playstation.net",
+    "dau01.ps4.update.playstation.net",
+    "dkr01.ps4.update.playstation.net",
+    "dtw01.ps4.update.playstation.net",
+]
+scheme = "http"
+
+[[platforms.groups]]
+id = "ps5-update"
+description = "PS5 system updates (Akamai a1864.dscw25.akamai.net)"
+domains = [
+    "dus01.ps5.update.playstation.net",
+    "djp01.ps5.update.playstation.net",
+    "deu01.ps5.update.playstation.net",
+    "duk01.ps5.update.playstation.net",
+    "dau01.ps5.update.playstation.net",
+    "dkr01.ps5.update.playstation.net",
+    "dtw01.ps5.update.playstation.net",
+]
+scheme = "http"

@@ -60,6 +60,18 @@ impl Sample {
     }
 }
 
+/// Which timing a [`ProbeResult`] is ranked by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Metric {
+    /// TCP connect + TLS handshake (HTTPS groups): the handshake is answered by the edge itself.
+    #[default]
+    ConnectAndHandshake,
+    /// TCP connect only (plain HTTP groups): the HEAD response verifies that the node serves the
+    /// host, but its timing often includes a round trip to the origin (the probed path is not
+    /// cached), which says nothing about download speed.
+    Connect,
+}
+
 /// Results of several probe rounds against one IP.
 #[derive(Debug, Clone)]
 pub struct ProbeResult {
@@ -67,6 +79,7 @@ pub struct ProbeResult {
     pub samples: Vec<Sample>,
     pub failures: u32,
     pub last_error: Option<String>,
+    pub metric: Metric,
 }
 
 impl ProbeResult {
@@ -76,6 +89,7 @@ impl ProbeResult {
             samples: Vec::new(),
             failures: 0,
             last_error: None,
+            metric: Metric::default(),
         }
     }
 
@@ -106,20 +120,31 @@ impl ProbeResult {
         })
     }
 
-    /// Main latency metric: median of connect + handshake time.
+    /// Main latency metric: median of the timing selected by `metric`.
     pub fn latency(&self) -> Option<Duration> {
-        self.median_by(Sample::total)
+        match self.metric {
+            Metric::ConnectAndHandshake => self.median_by(Sample::total),
+            Metric::Connect => self.median_by(|s| s.connect),
+        }
     }
 }
 
 /// Probes one IP once; the whole probe is bounded by `timeout`.
-pub async fn probe_once(target: &Target, ip: IpAddr, timeout: Duration) -> Result<Sample> {
-    tokio::time::timeout(timeout, probe_inner(target, ip))
+///
+/// For plain HTTP, `verify` sends a HEAD request to check the node serves the host; without it
+/// only the TCP connect is timed (`handshake` is zero), which is all the ranking uses.
+pub async fn probe_once(
+    target: &Target,
+    ip: IpAddr,
+    timeout: Duration,
+    verify: bool,
+) -> Result<Sample> {
+    tokio::time::timeout(timeout, probe_inner(target, ip, verify))
         .await
         .map_err(|_| anyhow!("timed out ({} ms)", timeout.as_millis()))?
 }
 
-async fn probe_inner(target: &Target, ip: IpAddr) -> Result<Sample> {
+async fn probe_inner(target: &Target, ip: IpAddr, verify: bool) -> Result<Sample> {
     let addr = SocketAddr::new(ip, target.port);
     let start = Instant::now();
     let mut tcp = TcpStream::connect(addr)
@@ -138,6 +163,7 @@ async fn probe_inner(target: &Target, ip: IpAddr) -> Result<Sample> {
                 .await
                 .context("TLS handshake failed")?;
         }
+        None if !verify => {}
         None => {
             let req = format!(
                 "HEAD / HTTP/1.1\r\nHost: {}\r\nUser-Agent: flacon/{}\r\nConnection: close\r\n\r\n",
@@ -181,12 +207,16 @@ pub async fn probe_ips(target: &Target, ips: &[IpAddr], cfg: &ProbeConfig) -> Ve
         let (sem, target, rounds) = (sem.clone(), target.clone(), cfg.rounds);
         set.spawn(async move {
             let mut res = ProbeResult::new(ip);
-            for _ in 0..rounds {
+            if target.tls.is_none() {
+                res.metric = Metric::Connect;
+            }
+            for round in 0..rounds {
                 // The semaphore is never closed, so acquire cannot fail
                 let Ok(_permit) = sem.acquire().await else {
                     break;
                 };
-                match probe_once(&target, ip, timeout).await {
+                // Plain HTTP: verify with HEAD once; the remaining rounds only time the connect
+                match probe_once(&target, ip, timeout, round == 0).await {
                     Ok(s) => res.samples.push(s),
                     Err(e) => {
                         res.failures += 1;
@@ -244,6 +274,8 @@ mod tests {
         r.samples.pop();
         assert_eq!(r.latency(), Some(ms(50)));
         assert_eq!(r.median_by(|s| s.connect), Some(ms(20)));
+        r.metric = Metric::Connect;
+        assert_eq!(r.latency(), Some(ms(20)));
     }
 
     fn http_target(port: u16) -> Target {
@@ -259,17 +291,21 @@ mod tests {
     async fn http_probe_against_local_server() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
+        let heads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = heads.clone();
         tokio::spawn(async move {
             loop {
                 let (mut s, _) = listener.accept().await.unwrap();
+                let counter = counter.clone();
                 tokio::spawn(async move {
                     let mut buf = [0u8; 512];
-                    let n = s.read(&mut buf).await.unwrap();
-                    assert!(
-                        std::str::from_utf8(&buf[..n])
-                            .unwrap()
-                            .contains("Host: example.test")
-                    );
+                    let n = s.read(&mut buf).await.unwrap_or(0);
+                    if n == 0 {
+                        return; // connect-only round
+                    }
+                    let req = std::str::from_utf8(&buf[..n]).unwrap();
+                    assert!(req.starts_with("HEAD / ") && req.contains("Host: example.test"));
+                    counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                     s.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await.unwrap();
                 });
             }
@@ -287,6 +323,8 @@ mod tests {
             assert_eq!(r.samples.len(), 3, "{:?}", r.last_error);
             assert_eq!(r.failures, 0);
         }
+        // HEAD verification only in the first round of each IP
+        assert_eq!(heads.load(std::sync::atomic::Ordering::SeqCst), 2);
     }
 
     #[tokio::test]
@@ -298,7 +336,7 @@ mod tests {
         };
         let ip: IpAddr = "127.0.0.1".parse().unwrap();
         // Windows retries refused connections for about 2s, so allow enough time to end in "connect failed"
-        let err = probe_once(&http_target(port), ip, ms(5000))
+        let err = probe_once(&http_target(port), ip, ms(5000), true)
             .await
             .unwrap_err();
         assert!(format!("{err:#}").contains("TCP connect failed"), "{err:#}");
@@ -312,7 +350,7 @@ mod tests {
                 held.push(s);
             }
         });
-        let err = probe_once(&http_target(port), ip, ms(200))
+        let err = probe_once(&http_target(port), ip, ms(200), true)
             .await
             .unwrap_err();
         assert!(format!("{err:#}").contains("timed out"));

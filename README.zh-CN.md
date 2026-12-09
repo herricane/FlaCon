@@ -6,7 +6,7 @@
 
 - **只选路**：不解密、不篡改、不缓存。HTTPS 流量原样转发，证书仍由主机自己校验。
 - **纯本地**：没有自建服务器，不上传任何数据。
-- **当前支持**：Nintendo Switch。PS4/PS5 在计划中，见 [docs/PLAN.md](docs/PLAN.md)。
+- **支持的主机**：Nintendo Switch，以及 PS4 / PS5（预览，尚未在真机上测试）。路线图见 [docs/PLAN.md](docs/PLAN.md)。
 - **目前是命令行程序**：在终端窗口里运行。带图形界面的桌面版在计划中。
 
 > ⚠️ **FlaCon 停止后主机会断网。** 不用时请把主机的代理服务器设置改回"不使用"。
@@ -71,6 +71,13 @@ On your Switch: System Settings → Internet → Internet Settings → (your net
    - 端口：上一步打印的端口（默认 `8080`）
    - 认证：不使用
 3. **保存**，然后做一次 **连接测试**，能连上就说明代理通了。
+
+**PS4 / PS5**（用 `flacon run ps` 或 `flacon run all` 启动，见[加速平台](#加速平台)）：
+
+- **PS5**：设定 → 网络 → 设定 → 设定互联网连接，选中当前网络后按 **OPTIONS** 键 → **高级设定** → 代理服务器：**使用**，地址填启动时打印的 IP，端口号填打印的端口。
+- **PS4**：设定 → 网络 → 设定互联网连接 → 使用 Wi-Fi / 使用 LAN 连接线 → **定制**。其它选项保持"自动 / 不指定 / 不使用"，到 **代理服务器** 时选 **使用**，填入打印的 IP 和端口。
+
+启动横幅会按启用的平台打印各主机的设置步骤（程序输出为英文菜单名），并填好你的 IP 和端口。
 
 ### 4. 停止
 
@@ -161,10 +168,10 @@ flacon config set platforms all     # 默认加速所有支持的平台
 
 默认只加速 **Switch**。其它域名照样经过代理，只是不做节点优选。指定平台：
 
-- 只对本次生效：`flacon run switch` 或 `flacon run all`。
-- 设为默认：`flacon config set platforms all`（改回只加速 Switch：`flacon config unset platforms`）。
+- 只对本次生效：`flacon run switch`、`flacon run ps`（PS4 / PS5）或 `flacon run all`。
+- 设为默认：`flacon config set platforms ps` 或 `all`（改回只加速 Switch：`flacon config unset platforms`）。
 
-只启用用得到的平台，启动测速和节点发现会更快。PS4/PS5 支持在计划中，届时用同样的方式选择（`ps`）。
+只启用用得到的平台，启动测速和节点发现会更快。
 
 配置保存在用户配置目录下的 `flacon.toml`：
 
@@ -180,9 +187,17 @@ flacon config set platforms all     # 默认加速所有支持的平台
 
 1. **候选节点**：每组加速域名（例如 Switch 下载游戏用的 `atum.hac.lp1.d4c.nintendo.net`）的候选 IP 有三个来源：系统 DNS、内置种子 `data/seeds.json`，以及运行时的**多地区节点发现**。节点发现通过 DoH（加密 DNS，阿里 AliDNS 和腾讯 DNSPod）带上各地区网段（ECS）查询，CDN 会按网段返回当地的边缘节点，这样就能收集到不同省份、运营商甚至海外的节点。
 2. **测速和校验**：对每个候选 IP 做 TCP 建连加 TLS 握手，用原域名作为 SNI，并用任天堂的 CA 证书校验对方证书，确保连到的是真正的任天堂 CDN 节点。按"建连 + 握手耗时"和失败率打分，选出主节点和 2 个备用节点。每 10 分钟重测一次，新节点要比当前主节点快 20% 以上才切换，避免来回跳。
-3. **代理**：Switch 发起 HTTPS 连接时会先发 `CONNECT 域名:443` 给代理。域名在加速列表里时，FlaCon 依次连接主节点、备用节点，都不通就走系统 DNS；其它域名正常解析直连。之后的字节原样转发。
+3. **代理**：主机发起 HTTPS 连接时会先发 `CONNECT 域名:443` 给代理。域名在加速列表里时，FlaCon 依次连接主节点、备用节点，都不通就走系统 DNS；其它域名正常解析直连。之后的字节原样转发。明文 HTTP 请求（PS 的游戏和系统更新下载）支持 keep-alive，一次下载的大量分段请求复用同一条到节点的连接。
 4. **故障切换**：主节点连不上时，同一个请求内就改连备用节点，备用节点随即升为主节点，故障节点冷却 60 秒，同时提前触发一轮重测。
 5. **实测速度**：经过优选节点的大流量连接（≥ 1MB）会记录真实下载速率，可在 `flacon status` 的 "Measured node throughput"（节点实测）里看到。Switch CDN 的下载需要主机的客户端证书，FlaCon 无法自己下载内容做吞吐测试，所以用真实流量来衡量。
+
+### PlayStation 的特点
+
+PS 的游戏下载（PS4 用 `gs2.ww.prod.dl.playstation.net`，PS5 用 `gst.prod.dl.playstation.net`）走明文 HTTP，索尼按地区把它们分配给多家 CDN：中国大陆用国内 CDN，其它地区用 CloudFront、Akamai、Fastly 或 Google。各家 CDN 的节点都能服务这些域名，所以 FlaCon 会在所有厂商的节点里选最优的。下载包的签名由主机自己校验。
+
+- **测速方式**：明文 HTTP 节点按 TCP 建连耗时排名。第一轮会发一个 HEAD 请求确认节点确实服务该域名，但它的耗时通常包含节点回索尼源站的时间（测速用的路径没有缓存），所以不参与排名。
+- **HTTPS 不加速**：这些组只对明文 HTTP 加速，因为部分国内节点不为这些域名提供 HTTPS。
+- **什么情况下有用**：如果你的 DNS 本来就分配了同运营商的节点，FlaCon 通常也会选到同类节点。效果最明显的是 DNS 分配了跨运营商节点（比如联通线路被分到移动节点），或者用了距离很远的公共 DNS。
 
 ## 常见问题
 
@@ -195,16 +210,16 @@ flacon config set platforms all     # 默认加速所有支持的平台
 电脑上开着 Clash/Surge 一类的 TUN 或 fake-IP 模式。请关掉代理软件后重启 FlaCon。与代理软件共存是计划中的高阶功能。
 
 **提示 "cannot listen on 0.0.0.0:8080; the port may be in use"（端口被占用）**
-换个端口：`flacon run --port 8081` 只对这次生效；`flacon config set port 8081` 永久生效。Switch 上的端口也要一起改。
+换个端口：`flacon run --port 8081` 只对这次生效；`flacon config set port 8081` 永久生效。主机上的端口也要一起改。
 
-**停止 FlaCon 后 Switch 上不了网**
-这是代理模式的特性：主机所有流量都要经过代理。把 Switch 的代理服务器设置改回"不使用"即可。
+**停止 FlaCon 后主机上不了网**
+这是代理模式的特性：主机所有流量都要经过代理。把主机的代理服务器设置改回"不使用"即可。
 
 ## 当前限制
 
-- 选点依据的是建连 + 握手延迟；真实下载速率目前只统计、展示，还不参与选点。
+- 选点依据的是延迟（HTTPS 用建连 + 握手，明文 HTTP 用建连）；真实下载速率目前只统计、展示，还不参与选点。
 - 只能发现 TCP 连不上的故障；节点能连上但下载很慢，要等下一轮重测才会被换掉。
-- 明文 HTTP 请求每次新建连接，不复用。Switch 下载走 HTTPS，不受影响。
+- PS 支持还没在真机上测试过，域名列表可能不完整。
 - 假定电脑上没有开代理软件。
 
 ## 开发

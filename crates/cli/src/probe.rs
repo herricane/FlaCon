@@ -45,7 +45,7 @@ pub async fn run(config: &Config, only: &[String], top: usize) -> Result<()> {
         let started = Instant::now();
         let results = prober::probe_ips(&target, &cands.ips, &config.probe).await;
         let ranked = selector::rank(&results);
-        print_table(&ranked, top);
+        print_table(&ranked, top, target.tls.is_some());
         print_failures(&results, ranked.len());
         println!(
             "   Usable {}/{}, took {:.1}s",
@@ -61,7 +61,9 @@ pub async fn run(config: &Config, only: &[String], top: usize) -> Result<()> {
     Ok(())
 }
 
-fn print_table(ranked: &[selector::Ranked<'_>], top: usize) {
+/// `tls`: HTTPS group (ranked by connect + handshake); otherwise plain HTTP (ranked by connect;
+/// the HEAD column is shown for information).
+fn print_table(ranked: &[selector::Ranked<'_>], top: usize, tls: bool) {
     if ranked.is_empty() {
         return;
     }
@@ -77,8 +79,8 @@ fn print_table(ranked: &[selector::Ranked<'_>], top: usize) {
         pad("Rank", 4, true),
         pad("IP", ip_w, false),
         pad("Connect", 7, true),
-        pad("TLS", 7, true),
-        pad("Total", 7, true),
+        pad(if tls { "TLS" } else { "HEAD" }, 7, true),
+        pad("Latency", 7, true),
         pad("Fail", 5, true),
         pad("Score", 6, true),
     );
@@ -89,7 +91,15 @@ fn print_table(ranked: &[selector::Ranked<'_>], top: usize) {
             i + 1,
             res.ip.to_string(),
             ms(res.median_by(|s| s.connect)),
-            ms(res.median_by(|s| s.handshake)),
+            // Plain HTTP only sends HEAD in the first round
+            ms(if tls {
+                res.median_by(|s| s.handshake)
+            } else {
+                res.samples
+                    .iter()
+                    .map(|s| s.handshake)
+                    .find(|d| !d.is_zero())
+            }),
             ms(res.latency()),
             format!("{}/{}", res.failures, res.attempts()),
             r.score,

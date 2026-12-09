@@ -14,7 +14,7 @@ use tokio::sync::Notify;
 use tokio::task::JoinSet;
 
 use crate::candidates;
-use crate::catalog::Group;
+use crate::catalog::{Group, Platform};
 use crate::config::Config;
 use crate::discovery;
 use crate::domain_log::DomainLog;
@@ -32,7 +32,7 @@ pub const FAIL_COOLDOWN: Duration = Duration::from_secs(60);
 const REPROBE_DEBOUNCE: Duration = Duration::from_secs(10);
 
 pub struct Engine {
-    platform_names: Vec<String>,
+    platforms: Vec<Platform>,
     config: Config,
     groups: Vec<Group>,
     matcher: Matcher,
@@ -100,7 +100,7 @@ impl Engine {
             .iter()
             .flat_map(|p| p.groups.iter().cloned())
             .collect();
-        let platform_names = platforms.iter().map(|p| p.name.clone()).collect();
+        let enabled: Vec<Platform> = platforms.iter().map(|&p| p.clone()).collect();
         let domain_log = config
             .domain_log
             .as_deref()
@@ -108,7 +108,7 @@ impl Engine {
             .transpose()?;
         Ok(Arc::new(Self {
             config,
-            platform_names,
+            platforms: enabled,
             groups,
             matcher,
             seeds,
@@ -125,9 +125,9 @@ impl Engine {
         &self.config
     }
 
-    /// Display names of the enabled platforms.
-    pub fn platform_names(&self) -> &[String] {
-        &self.platform_names
+    /// The enabled platforms.
+    pub fn platforms(&self) -> &[Platform] {
+        &self.platforms
     }
 
     pub fn groups(&self) -> &[Group] {
@@ -141,10 +141,21 @@ impl Engine {
     /// Routing lookup: returns the group ID and the selected IPs (primary first, nodes in cooldown skipped).
     /// The group is None if no group matches; the IP list is empty if a group matches but has no usable
     /// node (fall back to system DNS).
-    pub fn route(&self, host: &str) -> (Option<&str>, Vec<IpAddr>) {
+    ///
+    /// Nodes are only verified for their group's scheme, so a request on the other standard port
+    /// (HTTPS to a group probed over HTTP, or the reverse) is not accelerated: such a node may not
+    /// serve that scheme at all.
+    pub fn route(&self, host: &str, port: u16) -> (Option<&str>, Vec<IpAddr>) {
         let Some(group) = self.matcher.lookup(host) else {
             return (None, Vec::new());
         };
+        let group_port = self.groups.iter().find(|g| g.id == group).map(Group::port);
+        if let Some(gp) = group_port
+            && gp != port
+            && matches!((gp, port), (80, 443) | (443, 80))
+        {
+            return (None, Vec::new());
+        }
         let ips: Vec<IpAddr> = read(&self.state)
             .get(group)
             .and_then(|s| s.selection.as_ref())

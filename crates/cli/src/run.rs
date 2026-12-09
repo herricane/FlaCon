@@ -53,22 +53,20 @@ fn print_banner(engine: &Engine, addr: SocketAddr) {
         "FlaCon {} started, listening on {addr}",
         flacon_core::VERSION
     );
-    eprintln!("Platforms: {}", engine.platform_names().join(", "));
+    let names: Vec<_> = engine.platforms().iter().map(|p| p.name.as_str()).collect();
+    eprintln!("Platforms: {}", names.join(", "));
     eprintln!("Acceleration groups: {}", groups.join(", "));
     if let Some(log) = engine.domain_log() {
         eprintln!("Domain log: {}", log.path().display());
     }
+    for setup in engine.platforms().iter().flat_map(|p| &p.setup) {
+        eprintln!();
+        eprintln!("On your {}: {}", setup.console, setup.path);
+        eprintln!("  {}", setup.values_for(&host, addr.port()));
+    }
     eprintln!();
     eprintln!(
-        "On your Switch: System Settings → Internet → Internet Settings → (your network) → Change Settings → Proxy Settings"
-    );
-    eprintln!(
-        "  Proxy Settings: On    Server: {host}    Port: {}    Authentication: Off",
-        addr.port()
-    );
-    eprintln!();
-    eprintln!(
-        "Note: the console loses internet access once FlaCon stops; set Proxy Settings back to Off. Press Ctrl-C to stop."
+        "Note: the console loses internet access once FlaCon stops; turn its proxy setting off again. Press Ctrl-C to stop."
     );
     eprintln!();
 }

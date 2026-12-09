@@ -49,7 +49,30 @@ pub struct Group {
 pub struct Platform {
     pub id: String,
     pub name: String,
+    /// How to point the console at the proxy, one entry per console model. `{host}` and `{port}`
+    /// in the steps are replaced with the proxy address.
+    pub setup: Vec<Setup>,
     pub groups: Vec<Group>,
+}
+
+/// Proxy setup instructions for one console model.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Setup {
+    pub console: String,
+    /// Menu path to the proxy settings.
+    pub path: String,
+    /// Values to enter, with `{host}` / `{port}` placeholders.
+    pub values: String,
+}
+
+impl Setup {
+    /// The values line with the proxy address filled in.
+    pub fn values_for(&self, host: &str, port: u16) -> String {
+        self.values
+            .replace("{host}", host)
+            .replace("{port}", &port.to_string())
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -68,6 +91,8 @@ struct RawCatalog {
 struct RawPlatform {
     id: String,
     name: String,
+    #[serde(default)]
+    setup: Vec<Setup>,
     groups: Vec<RawGroup>,
 }
 
@@ -110,6 +135,7 @@ impl Catalog {
             platforms.push(Platform {
                 id: p.id,
                 name: p.name,
+                setup: p.setup,
                 groups,
             });
         }
@@ -232,6 +258,18 @@ mod tests {
         for g in &switch.groups {
             assert_eq!(g.tls_ca.as_deref(), Some("nintendo-class2-g3"));
             assert_eq!(g.port(), 443);
+        }
+        let ps = c.platform("ps").unwrap();
+        for g in &ps.groups {
+            assert_eq!(g.port(), 80, "{}", g.id);
+        }
+        // Every platform tells users how to set up each console, with the address filled in
+        for p in &c.platforms {
+            assert!(!p.setup.is_empty(), "{} has no setup steps", p.id);
+            for s in &p.setup {
+                let v = s.values_for("192.168.1.2", 8080);
+                assert!(v.contains("192.168.1.2") && v.contains("8080"), "{v}");
+            }
         }
     }
 

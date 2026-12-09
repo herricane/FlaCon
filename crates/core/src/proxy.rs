@@ -147,7 +147,7 @@ async fn tunnel(
     port: u16,
     leftover: &[u8],
 ) -> Result<()> {
-    let (group, preferred) = engine.route(host);
+    let (group, preferred) = engine.route(host, port);
     engine.saw_domain(host, group);
     let (mut up, node) = match open_upstream(engine, host, port, group, &preferred, peer).await {
         Ok(up) => up,
@@ -207,7 +207,7 @@ struct Upstream<'e> {
 
 impl<'e> Upstream<'e> {
     async fn open(engine: &'e Engine, host: &str, port: u16, peer: SocketAddr) -> Result<Self> {
-        let (group, preferred) = engine.route(host);
+        let (group, preferred) = engine.route(host, port);
         engine.saw_domain(host, group);
         let (stream, node) = open_upstream(engine, host, port, group, &preferred, peer).await?;
         let (r, w) = stream.into_split();

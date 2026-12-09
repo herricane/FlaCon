@@ -36,6 +36,26 @@
 6. **统计**：原子计数器统计吞吐、连接数、按域名流量、切换次数。
 7. **约束**：所有 IO 都有超时；release 体积 < 5MB，内存 < 20MB；代理停止时主机会断网，必须在文档里说明。
 
+## PlayStation 实测（2026-12-09）
+- **下载走明文 HTTP**：游戏下载 `gs2.ww.prod.dl.playstation.net`（PS4）、`gst.prod.dl.playstation.net`（PS5），系统更新 `d{us,jp,eu,uk,au,kr,tw}01.ps{4,5}.update.playstation.net`。下载包由主机自己校验签名。
+- **多 CDN 按地区调度**：游戏下载经 `*-mf.psn.akadns99.net → *.child.dl.playstation.net` 调度。
+  - 大陆 ECS 视角：国内 CDN（acc-edge / bscgslb / rauqa / wtxcdn 等，节点在境内）。
+  - 香港：CloudFront 或 Akamai。
+  - 日本：Akamai 或 Fastly。
+  - 美国：CloudFront 或 GCP。
+- **跨厂商可选**：各厂商节点都接受这两个 Host（根路径返回 403/404 即说明已配置），所以按组跨厂商选点。
+- **跨运营商分配**：北京联通视角会被分到移动节点（39.13x），这正是测速选点能发挥作用的地方。
+- **HTTPS 不加速**：部分国内节点不为 gs2/gst 提供 HTTPS，所以 HTTP 组只对 80 端口加速；同域名的 443 连接走系统解析（`Engine::route` 按组的协议端口判断）。
+- **测速指标**：HTTP 节点的 HEAD 响应耗时通常包含回源时间（测速路径无缓存，1~2 秒），不能代表下载速度。因此：
+  - HTTP 组按 **TCP 建连耗时**排名；
+  - HEAD 只在第一轮发一次，用来确认节点服务该域名。
+- **系统更新组**：PS4（Akamai a192.h）、PS5（Akamai a1864.dscw25）各一组。更新列表 `fus01.ps{4,5}.update.playstation.net`（Akamai edgekey）是小文件，暂不加速。
+- **国行**：`dcn01.ps{4,5}.update.playstation.net`、`sgst.prod.dl.playstation.net` 走腾讯 EdgeOne，按解析器地理位置调度、不看 ECS，暂不纳入。
+- **实测**：
+  - 代理下载真实系统更新包（Range 64MB）约 645 Mbps，直连约 600 Mbps；
+  - keep-alive 下多次 Range 请求复用同一连接。
+- **主动吞吐测试**：PS 内容不需要客户端证书，后续可以用真实流量里见到的下载 URL（或系统更新包）对 Top N 节点做 Range 下载测速。
+
 ## 工程结构
 ```
 crates/core   config / matcher / discovery / prober / selector / proxy / upstream / stats / engine
@@ -52,7 +72,7 @@ data/         platforms.toml（域名池）、seeds.json（种子 IP）
 | 0 | workspace、release 体积优化、tracing、CI | 能编译出空壳 CLI |
 | 1 | config + matcher + 种子 + TCP/TLS 测速 + selector + 代理 + stats + `run`/`probe` + 域名发现日志 | `curl -x` 命中最优 IP 且证书正常；**Switch 真机下载对比** |
 | 2 | ECS 发现、吞吐测试、定时调度、滞回、故障切换、降级 | `discover` 列出多地区节点；模拟故障能自动切换 |
-| 3 | PS 域名池（平台 ID `ps`）、SOCKS5 上游 | PS 真机实测 |
+| 3 | PS 域名池（平台 ID `ps`）、明文 HTTP keep-alive、HTTP 组按建连测速；SOCKS5 上游挪到“与代理软件共存”高阶功能 | PS 真机实测 |
 | 4 | Tauri 桌面 GUI | Win/Mac 启停、实时状态 |
 | 5 | uniffi + Android Compose（前台服务） | 真机联调 |
 | 6 | 远程配置 + 镜像、合规声明、macOS 签名公证 / Windows 签名、安装包 | 正式版 GitHub Release |

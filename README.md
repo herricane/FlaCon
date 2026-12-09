@@ -6,7 +6,7 @@ A game console download accelerator that runs entirely on your own machine. It p
 
 - **Routing only**: no decryption, no tampering, no caching. HTTPS traffic is passed through untouched, and the console still verifies the certificates itself.
 - **Fully local**: no servers of our own, no data uploaded anywhere.
-- **Currently supported**: Nintendo Switch. PS4/PS5 support is planned, see [docs/PLAN.md](docs/PLAN.md).
+- **Supported consoles**: Nintendo Switch, and PS4 / PS5 (preview, not yet tested on a real console). See [docs/PLAN.md](docs/PLAN.md) for the roadmap.
 - **Command-line program for now**: it runs in a terminal window. A desktop app with a graphical interface is planned.
 
 > ⚠️ **The console loses internet access when FlaCon stops.** When you're not using it, set the console's proxy setting back to "Off".
@@ -74,6 +74,13 @@ If port 8080 is already in use, pick another one for this run with `flacon run -
    - Port: the port printed in the previous step (default `8080`)
    - Authentication: Off
 3. **Save**, then run a **connection test**. If it connects, the proxy works.
+
+**PS4 / PS5** (start FlaCon with `flacon run ps` or `flacon run all`, see [Platforms](#platforms)):
+
+- **PS5**: Settings → Network → Settings → Set Up Internet Connection, highlight your network and press **Options** → **Advanced Settings** → Proxy Server: **Use**, Address: the printed IP, Port Number: the printed port.
+- **PS4**: Settings → Network → Set Up Internet Connection → Use Wi-Fi / Use a LAN Cable → **Custom**. Keep the other options at Automatic / Do Not Specify / Do Not Use; at **Proxy Server** choose **Use** and enter the printed IP and port.
+
+The startup banner prints these steps for every enabled console, with your IP and port filled in.
 
 ### 4. Stop
 
@@ -165,10 +172,10 @@ flacon config set platforms all     # accelerate every supported platform by def
 
 FlaCon accelerates the **Switch** by default. Other domains still pass through the proxy, just without node selection. To pick platforms:
 
-- For one run: `flacon run switch` or `flacon run all`.
-- As the default: `flacon config set platforms all` (back to Switch only with `flacon config unset platforms`).
+- For one run: `flacon run switch`, `flacon run ps` (PS4 / PS5) or `flacon run all`.
+- As the default: `flacon config set platforms ps` or `all` (back to Switch only with `flacon config unset platforms`).
 
-Enabling only the platforms you use makes startup probing and discovery faster. PS4/PS5 support is planned and will be selectable the same way (`ps`).
+Enabling only the platforms you use makes startup probing and discovery faster.
 
 Settings are stored in `flacon.toml` in the user config directory:
 
@@ -184,9 +191,17 @@ Without this file the defaults are used. It is created the first time you run `f
 
 1. **Candidate nodes**: for each group of accelerated domains (e.g. `atum.hac.lp1.d4c.nintendo.net`, which the Switch uses to download games), candidate IPs come from three sources: system DNS, the built-in seeds in `data/seeds.json`, and **multi-region discovery** at runtime. Discovery queries DNS over HTTPS (AliDNS and DNSPod) with the subnet of each region attached (ECS). The CDN answers with edge nodes local to that subnet, which yields nodes across Chinese provinces and ISPs and abroad.
 2. **Probing and verification**: each candidate IP gets a TCP connect plus TLS handshake, using the original domain as SNI. The certificate is verified against Nintendo's CA to make sure it's a genuine Nintendo CDN node. Nodes are scored by connect + handshake time and failure rate, and a primary plus 2 backups are selected. Probing repeats every 10 minutes, and a new node has to be more than 20% faster than the current primary to replace it, which avoids flapping.
-3. **Proxy**: for an HTTPS connection the Switch first sends `CONNECT domain:443` to the proxy. If the domain is in the acceleration list, FlaCon tries the primary, then the backups, and falls back to system DNS if none connect. Other domains are resolved and connected normally. After that, bytes are forwarded as-is.
+3. **Proxy**: for an HTTPS connection the console first sends `CONNECT domain:443` to the proxy. If the domain is in the acceleration list, FlaCon tries the primary, then the backups, and falls back to system DNS if none connect. Other domains are resolved and connected normally. After that, bytes are forwarded as-is. Plain HTTP requests (PS game and update downloads) are forwarded with keep-alive, so the many range requests of a download reuse one connection to the node.
 4. **Failover**: when the primary can't be reached, the same request moves on to a backup, which becomes the new primary. The failed node is put on a 60-second cooldown and a re-probe is triggered early.
 5. **Measured throughput**: large connections (≥ 1 MB) through a selected node record their real download rate, shown under "Measured node throughput" in `flacon status`. Switch CDN downloads require the console's client certificate, so FlaCon can't download content itself to test throughput; real traffic is used instead.
+
+### PlayStation specifics
+
+PS game downloads (`gs2.ww.prod.dl.playstation.net` for PS4, `gst.prod.dl.playstation.net` for PS5) are plain HTTP, and Sony steers them by region across several CDNs: domestic CDNs inside mainland China, and CloudFront, Akamai, Fastly or Google elsewhere. Nodes of every vendor serve these domains, so FlaCon picks the best one across all of them. The console verifies package signatures itself.
+
+- **Probing**: plain HTTP nodes are ranked by TCP connect time. A HEAD request in the first round checks that the node serves the domain, but its timing usually includes a trip to Sony's origin (the probed path isn't cached), so it isn't used for ranking.
+- **HTTPS stays direct**: these groups are only accelerated for plain HTTP, because some mainland nodes don't serve HTTPS for these domains.
+- **Where it helps**: if your DNS already hands out a node on your own ISP, FlaCon will usually pick the same kind of node. It helps most when DNS assigns a node on another ISP (e.g. a China Unicom line given China Mobile nodes), or when you use a public DNS far away.
 
 ## FAQ
 
@@ -199,16 +214,16 @@ Without this file the defaults are used. It is created the first time you run `f
 The computer is running Clash/Surge or similar in TUN or fake-IP mode. Turn off the proxy software and restart FlaCon. Coexisting with proxy software is a planned advanced feature.
 
 **"cannot listen on 0.0.0.0:8080; the port may be in use"**
-Use another port: `flacon run --port 8081` for this run only, or `flacon config set port 8081` permanently. Change the port on the Switch too.
+Use another port: `flacon run --port 8081` for this run only, or `flacon config set port 8081` permanently. Change the port on the console too.
 
-**The Switch can't go online after FlaCon stops**
-That's how proxy mode works: all of the console's traffic goes through the proxy. Set the Switch's proxy setting back to "Off".
+**The console can't go online after FlaCon stops**
+That's how proxy mode works: all of the console's traffic goes through the proxy. Set the console's proxy setting back to "Off" / "Do Not Use".
 
 ## Current limitations
 
-- Nodes are selected by connect + handshake latency. Real download rates are only recorded and displayed for now; they don't affect selection yet.
+- Nodes are selected by latency (connect + handshake for HTTPS, connect for plain HTTP). Real download rates are only recorded and displayed for now; they don't affect selection yet.
 - Only TCP connection failures are detected. A node that connects but downloads slowly is only replaced at the next re-probe.
-- Plain HTTP requests open a new connection each time, without reuse. Switch downloads use HTTPS and are unaffected.
+- PS support hasn't been tested on a real console yet; its domain list may be incomplete.
 - Assumes no proxy software is running on the computer.
 
 ## Development

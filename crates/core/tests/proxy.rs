@@ -464,7 +464,9 @@ async fn all_preferred_dead_falls_back_to_system_dns() {
     assert_eq!(st.counters.connections_fallback, 1);
     assert_eq!(st.counters.connections_accelerated, 0);
     // During cooldown the route has no selected IPs, so it goes straight to system DNS
-    let (group, ips) = s.engine.route("localhost");
+    let (group, ips) = s.engine.route("localhost", 443);
     assert_eq!(group, Some("g"));
     assert!(ips.is_empty());
+    // Group g is probed over HTTPS, so plain HTTP on port 80 is not accelerated
+    assert_eq!(s.engine.route("localhost", 80).0, None);
 }
