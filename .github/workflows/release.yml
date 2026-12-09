@@ -190,8 +190,7 @@ jobs:
           sha256sum * > SHA256SUMS.txt
           prerelease=""
           case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
+          sed -e "s|{TAG}|$GITHUB_REF_NAME|g" -e "s|{REPO}|$GITHUB_REPOSITORY|g" ../.github/release-notes.md > ../notes.md
           gh release create "$GITHUB_REF_NAME" * $prerelease \
             --title "FlaCon $GITHUB_REF_NAME" \
-            --notes "**Desktop app**: \`FlaCon-*.dmg\` (macOS), \`FlaCon-*-setup.exe\` (Windows), \`FlaCon-*.deb\` (Ubuntu / Debian). The \`.app.tar.gz\` and \`.sig\` files are for the in-app updater.
-          **Command line**: \`flacon-*\` archives; extract and run \`flacon\`.
-          See the [README](https://github.com/${GITHUB_REPOSITORY}#readme) for setup."
+            --notes-file ../notes.md
