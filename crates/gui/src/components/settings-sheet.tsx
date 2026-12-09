@@ -1,0 +1,184 @@
+// Settings sheet. Theme, language and open-at-login apply at once; the proxy port and the TUN
+// bypass apply when acceleration starts, so they are locked while it runs.
+
+import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart"
+import * as React from "react"
+import { useTranslation } from "react-i18next"
+
+import { Segmented } from "@/components/segmented"
+import { useTheme } from "@/components/theme-provider"
+import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { Switch } from "@/components/ui/switch"
+import { setLangChoice, storedLangChoice, type LangChoice } from "@/i18n"
+import { inTauri } from "@/lib/api"
+
+export function SettingsSheet({
+  open,
+  onOpenChange,
+  locked,
+  port,
+  bypassTun,
+  onPortChange,
+  onBypassChange,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Acceleration is running (or starting): port and bypass can't change. */
+  locked: boolean
+  port: number
+  bypassTun: boolean
+  /** Saves the port; rejects with a message to show. */
+  onPortChange: (port: number) => Promise<void>
+  onBypassChange: (on: boolean) => Promise<void>
+}) {
+  const { t } = useTranslation()
+  const { theme, setTheme } = useTheme()
+  const [lang, setLang] = React.useState<LangChoice>(storedLangChoice)
+  const [autostart, setAutostart] = React.useState(false)
+
+  React.useEffect(() => {
+    if (open && inTauri) void isEnabled().then(setAutostart).catch(() => {})
+  }, [open])
+
+  const toggleAutostart = async (on: boolean) => {
+    setAutostart(on)
+    if (!inTauri) return
+    try {
+      await (on ? enable() : disable())
+    } catch {
+      setAutostart(!on)
+    }
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="bottom" className="rounded-t-2xl px-5 pt-2 pb-6">
+        <div className="mx-auto mb-1 h-1 w-9 rounded-full bg-border" aria-hidden />
+        <SheetHeader className="p-0">
+          <SheetTitle>{t("settings.title")}</SheetTitle>
+          <SheetDescription className="sr-only">{t("settings.title")}</SheetDescription>
+        </SheetHeader>
+
+        <FieldGroup className="gap-4">
+          <Field>
+            <FieldLabel className="text-xs text-faint">{t("settings.appearance")}</FieldLabel>
+            <Segmented
+              id="theme"
+              aria-label={t("settings.appearance")}
+              value={theme}
+              onChange={setTheme}
+              options={[
+                { value: "system", label: t("settings.system") },
+                { value: "light", label: t("settings.light") },
+                { value: "dark", label: t("settings.dark") },
+              ]}
+            />
+          </Field>
+
+          <Field>
+            <FieldLabel htmlFor="lang" className="text-xs text-faint">
+              {t("settings.language")}
+            </FieldLabel>
+            <Select
+              value={lang}
+              onValueChange={(v) => {
+                setLang(v as LangChoice)
+                setLangChoice(v as LangChoice)
+              }}
+            >
+              {/* Extra right padding keeps the chevron off the edge */}
+              <SelectTrigger id="lang" className="h-9 w-full pr-3.5 pl-3">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="auto">{t("settings.followSystem")}</SelectItem>
+                  <SelectItem value="en">English</SelectItem>
+                  <SelectItem value="zh-Hans">简体中文</SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </Field>
+
+          <div className="grid gap-0 border-t">
+            {locked && (
+              <p className="pt-2.5 text-[11.5px] text-faint">{t("settings.locked")}</p>
+            )}
+            {/* Re-keyed on open so the field starts from the saved port */}
+            <PortField key={`${port}-${open}`} port={port} locked={locked} onCommit={onPortChange} />
+            <Field orientation="horizontal" data-disabled={locked} className="border-t py-2.5">
+              <FieldContent className={locked ? "opacity-50" : undefined}>
+                <FieldLabel htmlFor="bypass">{t("settings.bypass")}</FieldLabel>
+                <FieldDescription className="text-[11.5px]">{t("settings.bypassHint")}</FieldDescription>
+              </FieldContent>
+              <Switch
+                id="bypass"
+                checked={bypassTun}
+                disabled={locked}
+                onCheckedChange={(on) => void onBypassChange(on)}
+              />
+            </Field>
+            <Field orientation="horizontal" className="border-t py-2.5">
+              <FieldLabel htmlFor="autostart">{t("settings.launch")}</FieldLabel>
+              <Switch id="autostart" checked={autostart} onCheckedChange={toggleAutostart} />
+            </Field>
+          </div>
+        </FieldGroup>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+function PortField({
+  port,
+  locked,
+  onCommit,
+}: {
+  port: number
+  locked: boolean
+  onCommit: (port: number) => Promise<void>
+}) {
+  const { t } = useTranslation()
+  const [text, setText] = React.useState(String(port))
+  const [error, setError] = React.useState<string | null>(null)
+
+  const commit = async () => {
+    const n = Number(text)
+    if (!Number.isInteger(n) || n < 1 || n > 65535) {
+      setError(t("errors.invalid_port"))
+      return
+    }
+    setError(null)
+    if (n === port) return
+    try {
+      await onCommit(n)
+    } catch (e) {
+      setError(String(e))
+      setText(String(port))
+    }
+  }
+
+  return (
+    <Field orientation="horizontal" data-disabled={locked} className="py-2.5">
+      <FieldContent className={locked ? "opacity-50" : undefined}>
+        <FieldLabel htmlFor="port">{t("settings.port")}</FieldLabel>
+        <FieldDescription className="text-[11.5px]">{t("settings.portHint")}</FieldDescription>
+        {error && <FieldError>{error}</FieldError>}
+      </FieldContent>
+      <Input
+        id="port"
+        inputMode="numeric"
+        className="h-8 w-20 text-right font-mono"
+        value={text}
+        disabled={locked}
+        aria-invalid={error ? true : undefined}
+        onChange={(e) => setText(e.target.value.replace(/\D/g, "").slice(0, 5))}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
+      />
+    </Field>
+  )
+}
