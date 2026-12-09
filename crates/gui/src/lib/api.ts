@@ -137,7 +137,7 @@ function mockApi(): Api {
     setPort: async (p) => (guard(), void (settings.port = p)),
     setBypassTun: async (on) => (guard(), void (settings.bypassTun = on)),
     consoleHost: async () => "192.168.1.23",
-    version: async () => "0.0.0-dev",
+    version: async () => __APP_VERSION__,
     status: async () => status(),
     start: async () => {
       if (!startedAt) {
