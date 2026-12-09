@@ -43,3 +43,10 @@ switch_percent = 20
 enabled = true
 # Re-discovery interval in seconds (at least 600)
 interval_secs = 21600
+
+[network]
+# When proxy software's TUN / virtual adapter mode is on, connect to CDN nodes through the
+# physical network interface instead (other traffic still follows the proxy software)
+bypass_tun = true
+# Physical network interface to use, e.g. "en0" or "Wi-Fi"; detected automatically if omitted
+# interface = "en0"

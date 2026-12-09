@@ -18,7 +18,7 @@ A game console download accelerator that runs entirely on your own machine. It p
 ### 0. Prerequisites
 
 - A computer (macOS or Windows) on the **same local network** as the Switch, kept on while FlaCon runs. "Same local network" means connected to the same router. They don't have to be on the same Wi-Fi: a wired computer and a Switch on Wi-Fi works too. A **guest network** or Wi-Fi with **AP/client isolation** does not work, because devices can't reach each other there.
-- Turn off proxy software on the computer (Clash, Surge, etc.), **including TUN / virtual network adapter mode and system proxy**. Otherwise both the probing and the download path are skewed, see the [FAQ](#faq).
+- Proxy software on the computer (Clash, Surge, etc.) can stay on, including system proxy and TUN mode. See [Proxy software](#proxy-software).
 ### 1. Download
 
 Download the archive for your system from [Releases](https://github.com/herricane/FlaCon/releases) and extract it:
@@ -203,6 +203,19 @@ PS game downloads (`gs2.ww.prod.dl.playstation.net` for PS4, `gst.prod.dl.playst
 - **HTTPS stays direct**: these groups are only accelerated for plain HTTP, because some mainland nodes don't serve HTTPS for these domains.
 - **Where it helps**: if your DNS already hands out a node on your own ISP, FlaCon will usually pick the same kind of node. It helps most when DNS assigns a node on another ISP (e.g. a China Unicom line given China Mobile nodes), or when you use a public DNS far away.
 
+## Proxy software
+
+FlaCon works alongside proxy software (Clash, Surge, etc.) on the same computer:
+
+- **System proxy**: no effect. FlaCon doesn't use the system proxy settings, so it connects to CDN nodes directly.
+- **TUN / virtual adapter mode**: the proxy software takes over all traffic, which would make probing meaningless and could send downloads through its proxy servers. FlaCon detects this on startup and connects to CDN nodes through the physical network interface (Wi-Fi / Ethernet) instead, the same way proxy software keeps its own traffic out of its TUN. Everything else the console does (logging in, the store, …) still follows the proxy software's rules. The startup log says when this is active:
+
+  ```
+  Proxy software in TUN mode detected (traffic to 223.5.5.5 goes through 198.18.0.1). Connections to CDN nodes bypass it through en0 (192.168.1.23); other traffic still follows the proxy software's rules.
+  ```
+
+Settings: `flacon config set network.bypass_tun off` turns bypassing off. If the wrong interface is picked, name it with `flacon config set network.interface en0` (on Windows, the adapter name such as `Wi-Fi`).
+
 ## FAQ
 
 **Switch connection test fails / can't connect to the proxy**
@@ -211,7 +224,7 @@ PS game downloads (`gs2.ww.prod.dl.playstation.net` for PS4, `gst.prod.dl.playst
 - macOS: System Settings → Network → Firewall, allow incoming connections for flacon. Windows: when the firewall prompt appears on first run, allow "Private networks".
 
 **Startup warns that system DNS returned a non-public address, possibly because proxy software is running**
-The computer is running Clash/Surge or similar in TUN or fake-IP mode. Turn off the proxy software and restart FlaCon. Coexisting with proxy software is a planned advanced feature.
+Proxy software is in TUN / fake-IP mode, but FlaCon couldn't bypass it (bypassing turned off, or no physical interface found). See [Proxy software](#proxy-software).
 
 **"cannot listen on 0.0.0.0:8080; the port may be in use"**
 Use another port: `flacon run --port 8081` for this run only, or `flacon config set port 8081` permanently. Change the port on the console too.
@@ -224,7 +237,7 @@ That's how proxy mode works: all of the console's traffic goes through the proxy
 - Nodes are selected by latency (connect + handshake for HTTPS, connect for plain HTTP). Real download rates are only recorded and displayed for now; they don't affect selection yet.
 - Only TCP connection failures are detected. A node that connects but downloads slowly is only replaced at the next re-probe.
 - PS support hasn't been tested on a real console yet; its domain list may be incomplete.
-- Assumes no proxy software is running on the computer.
+- Bypassing proxy software's TUN mode is tested with Clash on macOS; on Windows and Linux it's built but not yet tested against real proxy software.
 
 ## Development
 

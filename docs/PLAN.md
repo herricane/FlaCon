@@ -18,7 +18,42 @@
 - DNS（系统解析和发往公共 DNS 的 UDP 53）会被劫持成 fake-IP（198.18.0.0/15）；
 - FlaCon 的出站连接会被 TUN 接管，TCP 建连由本机协议栈直接应答，测速失真，实际下载路径由代理规则决定。
 
-需要研究的方向：检测代理环境并提示；DoH 绕过 DNS 劫持；出站绑定物理网卡绕过 TUN（macOS `IP_BOUND_IF`、Linux `SO_BINDTODEVICE`、Windows `IP_UNICAST_IF`；Android 用 `VpnService`/`Network.bindSocket`）；或生成代理软件的直连规则。
+已实现（`crates/core/src/netenv.rs`，2026-12-09）：
+
+**系统代理**
+- FlaCon 不读系统代理设置，自身连接不受影响，无需处理。
+
+**TUN 检测**
+- 枚举网卡，排除点对点、198.18.0.0/15、名字像虚拟网卡的（utun/tun/wg/Meta/Clash/sing-box/wintun 等），剩下的作为物理网卡候选。
+- 再看发往几个目的地址（223.5.5.5、Akamai、CloudFront、8.8.8.8）时系统选的源地址。只要有一个不属于物理网卡，就判定为 TUN / VPN。分流规则常让国内地址直连、海外走 TUN，所以要多查几个目的地址。
+
+**绕开方式**
+- 测速、DoH 节点发现、连优选节点这三类连接，都绑定物理网卡：macOS `IP_BOUND_IF`、Linux `SO_BINDTOIFINDEX`、Windows `IP_UNICAST_IF`。
+- 其它域名和系统 DNS 回退照旧走 TUN，因为 TUN 下系统 DNS 返回的是 fake-IP，只有代理软件能路由，用户的代理规则也照样生效。
+- 横幅显示物理网卡的局域网 IP（原来按路由取到的是 TUN 地址）。
+- 配置项：`network.bypass_tun`（默认开）、`network.interface`（手动指定网卡）。
+
+**实测（macOS + Clash TUN，fake-IP）**
+- 不绕开时，建连全部 0ms，各节点握手都约 90ms，没有区分度。
+- 绕开后，建连 23ms、总延迟 55ms，各节点区分正常。
+- 下载连接的源地址是 en0（192.168.x.x），PS 下载 659～715 Mbps。
+- 非加速域名照常走 TUN。
+
+**Windows / Linux**
+- 已实现，CI 能编译通过，但还没在真实代理软件下测过。
+- Linux 的 `SO_BINDTOIFINDEX` 可能需要 `CAP_NET_RAW`；绑定失败时会提示一次，然后回退为普通连接。
+
+**Android（阶段 5 移植时）**
+- 代理 App（Clash Meta for Android 等）都基于 `VpnService`，相当于 TUN，没有"系统代理 / TUN"之分。
+- 普通 App 不能绑定网卡（`SO_BINDTODEVICE` 需要 `CAP_NET_RAW`）。
+- 做法：
+  1. 由 App 侧用 `ConnectivityManager` + `NetworkCapabilities.TRANSPORT_VPN` 检测 VPN；
+  2. 取底层 Wi-Fi 的 `Network`；
+  3. 通过 `netenv::install_socket_hook` 注入回调，对每个出站 socket 调用 `Network.bindSocket`。核心代码不用改。
+- 前提是代理 App 允许其它应用绕过它（`allowBypass`）。不允许时，引导用户在代理 App 里把 FlaCon 加入"绕过 / 不代理的应用"。
+
+**以后可选**
+- SOCKS5 / HTTP 上游：把非加速流量交给代理软件的端口，供只开系统代理、又希望主机其它流量走代理的用户使用。
 
 ## 核心设计
 1. **候选 IP 发现**：沿 CNAME 链找到 CDN 权威 DNS，带 EDNS Client Subnet（国内各省/运营商、HK/JP/SG/US）查询，收集边缘节点；内置种子列表兜底（后续由 GitHub Actions 每日更新）。

@@ -18,7 +18,7 @@
 ### 0. 准备
 
 - 一台和 Switch 在**同一个局域网**里的电脑（macOS 或 Windows），运行期间要保持开机。"同一个局域网"指接在同一台路由器上，不要求连同一个 WiFi：比如电脑插网线、Switch 连 WiFi 也可以。但**访客网络**或开了 **AP 隔离**的 WiFi 不行，那样设备之间互相访问不到。
-- 关闭电脑上的代理软件（Clash、Surge 等），**包括 TUN / 虚拟网卡模式和系统代理**。不关的话测速和下载路径都不准，见[常见问题](#常见问题)。
+- 电脑上的代理软件（Clash、Surge 等）可以不关，系统代理和 TUN 模式都没问题，见[代理软件](#代理软件)。
 ### 1. 下载
 
 从 [Releases](https://github.com/herricane/FlaCon/releases) 下载对应系统的压缩包并解压：
@@ -199,6 +199,19 @@ PS 的游戏下载（PS4 用 `gs2.ww.prod.dl.playstation.net`，PS5 用 `gst.pro
 - **HTTPS 不加速**：这些组只对明文 HTTP 加速，因为部分国内节点不为这些域名提供 HTTPS。
 - **什么情况下有用**：如果你的 DNS 本来就分配了同运营商的节点，FlaCon 通常也会选到同类节点。效果最明显的是 DNS 分配了跨运营商节点（比如联通线路被分到移动节点），或者用了距离很远的公共 DNS。
 
+## 代理软件
+
+FlaCon 可以和同一台电脑上的代理软件（Clash、Surge 等）一起用：
+
+- **系统代理**：没有影响。FlaCon 不使用系统代理设置，直接连接 CDN 节点。
+- **TUN / 虚拟网卡模式**：代理软件会接管所有流量，这样测速就没有意义，下载也可能被送到代理服务器绕路。FlaCon 启动时会检测到这种情况，改为通过物理网卡（Wi-Fi / 网线）连接 CDN 节点，代理软件自己也是用这种方式绕开 TUN 的。主机的其它流量（登录、商店等）仍按代理软件的规则走。生效时启动日志会提示：
+
+  ```
+  Proxy software in TUN mode detected (traffic to 223.5.5.5 goes through 198.18.0.1). Connections to CDN nodes bypass it through en0 (192.168.1.23); other traffic still follows the proxy software's rules.
+  ```
+
+相关设置：`flacon config set network.bypass_tun off` 关闭绕开功能；如果选错了网卡，用 `flacon config set network.interface en0` 指定（Windows 上填网卡名，比如 `Wi-Fi` 或 `WLAN`）。
+
 ## 常见问题
 
 **Switch 连接测试失败 / 无法连接到代理**
@@ -207,7 +220,7 @@ PS 的游戏下载（PS4 用 `gs2.ww.prod.dl.playstation.net`，PS5 用 `gst.pro
 - macOS：系统设置 → 网络 → 防火墙，允许 flacon 接受传入连接。Windows：首次运行弹出防火墙提示时允许"专用网络"。
 
 **启动时提示系统 DNS 返回了非公网地址（可能开启了代理软件）**
-电脑上开着 Clash/Surge 一类的 TUN 或 fake-IP 模式。请关掉代理软件后重启 FlaCon。与代理软件共存是计划中的高阶功能。
+代理软件开着 TUN / fake-IP 模式，但 FlaCon 没能绕开它（绕开功能被关掉了，或没找到物理网卡）。见[代理软件](#代理软件)。
 
 **提示 "cannot listen on 0.0.0.0:8080; the port may be in use"（端口被占用）**
 换个端口：`flacon run --port 8081` 只对这次生效；`flacon config set port 8081` 永久生效。主机上的端口也要一起改。
@@ -220,7 +233,7 @@ PS 的游戏下载（PS4 用 `gs2.ww.prod.dl.playstation.net`，PS5 用 `gst.pro
 - 选点依据的是延迟（HTTPS 用建连 + 握手，明文 HTTP 用建连）；真实下载速率目前只统计、展示，还不参与选点。
 - 只能发现 TCP 连不上的故障；节点能连上但下载很慢，要等下一轮重测才会被换掉。
 - PS 支持还没在真机上测试过，域名列表可能不完整。
-- 假定电脑上没有开代理软件。
+- 绕开代理软件 TUN 模式的功能已在 macOS + Clash 上实测；Windows 和 Linux 上已实现，但还没在真实代理软件下测过。
 
 ## 开发
 
