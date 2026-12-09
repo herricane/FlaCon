@@ -59,6 +59,7 @@
 1. **候选 IP 发现**：沿 CNAME 链找到 CDN 权威 DNS，带 EDNS Client Subnet（国内各省/运营商、HK/JP/SG/US）查询，收集边缘节点；内置种子列表兜底（由 GitHub Actions 每周自动更新，见「种子自动更新」）。
    - 实测：带代理工具（Clash/Surge 等 TUN + fake-IP）的机器上，系统 DNS 和发往公共 DNS 的 UDP 53 都会被劫持（返回 198.18.0.0/15）。因此发现走 **DoH**（AliDNS JSON 接口支持 `edns_client_subnet` 参数），并过滤 fake-IP 段。
    - 实现（阶段 2a）：不自己沿 CNAME 找权威 DNS，而是通过公共 DoH（AliDNS、DNSPod，均会把 ECS 转发给权威）带 ECS 查询，效果等同且不受明文 DNS 劫持影响。地区网段见 `data/regions.toml`；`flacon discover --write-seeds` 生成种子。注意 DNSPod 不接受编码成 `%2F` 的网段，且并发高会限流。
+   - **Switch 2**（2026-12-09 实测）：下载域名在 `*.p01.lp1.d4c.srv.nintendo.net` 下，证书来自新的私有根证书 Nintendo Root CA G4。游戏下载分布在三家 CDN，主机名带 CDN 代号：`atum-e2e`（及 `atum`）= Akamai、`atum-5a8` = Fastly（公网证书）、`atum-b6f` = CloudFront。由主机选择用哪家；每家只服务自己的主机名，所以只能在同一家 CDN 内优选，不能跨家。广州移动实测：DNS 给的 Fastly 香港节点约 330ms，新加坡节点约 115ms。
    - 同一厂商的不同域名可能落在不同的 CDN 边缘集群（如 Switch 的 atum/sun/aqua 分属 Akamai 不同集群），候选 IP **按组**管理，不跨组混用。
 2. **候选校验**：用原域名做 SNI 握手 TLS，证书必须有效；明文 HTTP 域名发带 Host 的 HEAD 请求。
    - 实测：Switch CDN 证书由任天堂私有 CA "Nintendo Class 2 CA - G3" 签发（SAN 含 `*.hac.lp1.d4c.nintendo.net`），需用**内置 CA** 校验证书链，主机名照常校验。

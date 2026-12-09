@@ -77,9 +77,11 @@ impl Pass {
     fn config(self, cfg: &ProbeConfig) -> ProbeConfig {
         match self {
             Pass::Full => cfg.clone(),
+            // One handshake per node, so more of them can be in flight at once
             Pass::Quick => ProbeConfig {
                 rounds: 1,
                 timeout_ms: cfg.timeout_ms.min(QUICK_TIMEOUT_MS),
+                concurrency: cfg.concurrency * 2,
                 ..cfg.clone()
             },
         }

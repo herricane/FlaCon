@@ -21,8 +21,9 @@ use crate::engine::Engine;
 use crate::netenv::{self, NetEnv};
 use crate::proxy;
 
-/// How often the throughput sampler runs.
-const SAMPLE_EVERY: Duration = Duration::from_millis(500);
+/// How often the throughput sampler runs. Once a second: the shown speed changes no faster than
+/// people can read it.
+const SAMPLE_EVERY: Duration = Duration::from_secs(1);
 /// Weight of the newest sample in the smoothed download rate.
 const RATE_SMOOTHING: f64 = 0.5;
 

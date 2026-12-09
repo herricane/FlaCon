@@ -61,7 +61,7 @@ tls_ca = "nintendo-class2-g3"
 [[platforms.groups]]
 id = "switch2-atum"
 description = "Switch 2 game, DLC and update downloads (Akamai a1837.d.akamai.net)"
-domains = ["atum.p01.lp1.d4c.srv.nintendo.net"]
+domains = ["atum.p01.lp1.d4c.srv.nintendo.net", "atum-e2e.p01.lp1.d4c.srv.nintendo.net"]
 tls_ca = "nintendo-root-g4"
 
 [[platforms.groups]]
@@ -77,7 +77,24 @@ domains = [
   "sun.p01.lp1.d4c.srv.nintendo.net",
   "aqua.p01.lp1.d4c.srv.nintendo.net",
   "veer.p01.lp1.d4c.srv.nintendo.net",
+  "veer-e2e.p01.lp1.d4c.srv.nintendo.net",
 ]
+tls_ca = "nintendo-root-g4"
+
+# Switch 2 also downloads games from Fastly and CloudFront, under host names with a CDN code
+# (atum-5a8 = Fastly, atum-b6f = CloudFront, atum-e2e = Akamai; found by resolving atum-000 to
+# atum-fff, 2026-12-09). The console picks the CDN; each CDN serves only its own host name, so
+# nodes are chosen within a CDN, never across. Fastly presents a public certificate.
+
+[[platforms.groups]]
+id = "switch2-fastly"
+description = "Switch 2 game downloads via Fastly (s.nintendo.map.fastly.net)"
+domains = ["atum-5a8.p01.lp1.d4c.srv.nintendo.net"]
+
+[[platforms.groups]]
+id = "switch2-cloudfront"
+description = "Switch 2 game downloads via CloudFront"
+domains = ["atum-b6f.p01.lp1.d4c.srv.nintendo.net"]
 tls_ca = "nintendo-root-g4"
 
 [[platforms]]
