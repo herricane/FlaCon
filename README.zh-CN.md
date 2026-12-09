@@ -253,7 +253,7 @@ cargo clippy --workspace --all-targets -- -D warnings   # 静态检查
 cargo fmt --all                                         # 格式化
 ```
 
-桌面版还需要 Node.js 和 pnpm，见 [crates/gui/README.md](crates/gui/README.md)。开发计划见 [docs/PLAN.md](docs/PLAN.md)，App 的设计说明见 [docs/design/DESIGN.md](docs/design/DESIGN.md)。
+桌面版还需要 Node.js 和 pnpm，见 [crates/gui/README.md](crates/gui/README.md)。官网（[flacon.top](https://flacon.top)）是 `website/` 里的纯静态文件，由 `.github/workflows/website.yml` 连同最新版本的安装包一起部署到 Cloudflare Pages。开发计划见 [docs/PLAN.md](docs/PLAN.md)，App 的设计说明见 [docs/design/DESIGN.md](docs/design/DESIGN.md)。
 
 ## 许可证
 

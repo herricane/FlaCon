@@ -253,7 +253,7 @@ cargo clippy --workspace --all-targets -- -D warnings   # lints
 cargo fmt --all                                         # formatting
 ```
 
-The desktop app also needs Node.js and pnpm; see [crates/gui/README.md](crates/gui/README.md). The development plan is in [docs/PLAN.md](docs/PLAN.md) (in Chinese), and the app's design notes in [docs/design/DESIGN.md](docs/design/DESIGN.md).
+The desktop app also needs Node.js and pnpm; see [crates/gui/README.md](crates/gui/README.md). The website ([flacon.top](https://flacon.top)) is plain static files in `website/`, deployed to Cloudflare Pages by `.github/workflows/website.yml` together with the latest release's installers. The development plan is in [docs/PLAN.md](docs/PLAN.md) (in Chinese), and the app's design notes in [docs/design/DESIGN.md](docs/design/DESIGN.md).
 
 ## License
 

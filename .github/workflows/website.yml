@@ -1,0 +1,64 @@
+name: Website
+
+# Deploys website/ to Cloudflare Pages (https://flacon.top), with the latest release's desktop
+# installers copied into /dl/ so visitors in mainland China don't need to reach GitHub.
+# Runs when the site changes, after each published release, or by hand.
+on:
+  push:
+    branches: [main]
+    paths: ["website/**", ".github/workflows/website.yml"]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+concurrency:
+  group: website
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # After Release: only for a tag push that succeeded (manual dry runs publish nothing)
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Assemble the site with the latest release
+        run: |
+          tag=$(gh release list --limit 1 --exclude-drafts --json tagName --jq '.[0].tagName')
+          echo "Latest release: $tag"
+          cp -r website site
+          mkdir site/dl
+          gh release download "$tag" --dir site/dl --pattern 'FlaCon-*'
+          ls -l site/dl
+          python3 - "$tag" <<'EOF'
+          import json, os, sys
+          tag = sys.argv[1]
+          kinds = {"mac": "-macos-universal.dmg", "windows": "-windows-x86_64-setup.exe", "linux": "-linux-amd64.deb"}
+          files = {}
+          for key, suffix in kinds.items():
+              name = f"FlaCon-{tag}{suffix}"
+              size = os.path.getsize(f"site/dl/{name}")
+              files[key] = {"name": name, "mb": round(size / 1048576, 1)}
+          release = {"version": tag, "base": "/dl/", "files": files}
+          with open("site/release.js", "w") as f:
+              f.write("window.FLACON_RELEASE = " + json.dumps(release, indent=2) + "\n")
+          print(open("site/release.js").read())
+          EOF
+
+      - name: Deploy to Cloudflare Pages
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are not set; skipping the deploy."
+            exit 0
+          fi
+          npx --yes wrangler@4 pages project create flacon --production-branch main 2>/dev/null \
+            && echo "Created the Pages project" || echo "Pages project already exists"
+          npx --yes wrangler@4 pages deploy site --project-name flacon --branch main --commit-dirty=true
