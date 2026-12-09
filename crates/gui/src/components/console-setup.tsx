@@ -72,7 +72,7 @@ export function ConsoleSetup({
         <CollapsibleTrigger asChild>
           <button
             type="button"
-            className="mt-2 inline-flex items-center gap-1 text-[12.5px] text-brand hover:underline"
+            className="mt-2 inline-flex items-center gap-1 rounded-sm text-[12.5px] text-brand outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             {open ? t("setup.hideHow") : t("setup.howTo")}
             <ChevronDownIcon

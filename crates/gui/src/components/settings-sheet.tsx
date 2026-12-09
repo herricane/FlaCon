@@ -55,7 +55,15 @@ export function SettingsSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="rounded-t-2xl px-5 pt-2 pb-6">
+      <SheetContent
+        side="bottom"
+        className="rounded-t-2xl px-5 pt-2 pb-6 outline-none"
+        // Focus the sheet itself, not the first control, so nothing looks selected on open
+        onOpenAutoFocus={(e) => {
+          e.preventDefault()
+          ;(e.currentTarget as HTMLElement | null)?.focus()
+        }}
+      >
         <div className="mx-auto mb-1 h-1 w-9 rounded-full bg-border" aria-hidden />
         <SheetHeader className="p-0">
           <SheetTitle>{t("settings.title")}</SheetTitle>

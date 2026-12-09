@@ -26,7 +26,7 @@ export function Details({
       <CollapsibleTrigger asChild>
         <button
           type="button"
-          className="flex w-full items-center justify-between px-0.5 py-1.5 text-[12.5px] text-faint hover:text-muted-foreground"
+          className="-mx-1.5 flex w-[calc(100%+0.75rem)] items-center justify-between rounded-md px-2 py-1.5 text-[12.5px] text-faint outline-none hover:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
           {t("details.title")}
           <ChevronDownIcon
