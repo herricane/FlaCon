@@ -60,6 +60,8 @@ export interface Api {
   status(): Promise<Status>
   start(): Promise<Status>
   stop(): Promise<void>
+  /** Stops acceleration, then quits the app. */
+  quit(): Promise<void>
 }
 
 const tauriApi: Api = {
@@ -72,6 +74,7 @@ const tauriApi: Api = {
   status: () => invoke("status"),
   start: () => invoke("start"),
   stop: () => invoke("stop"),
+  quit: () => invoke("quit"),
 }
 
 // ---- Simulated backend (browser only) ----
@@ -147,6 +150,7 @@ function mockApi(): Api {
       return status()
     },
     stop: async () => void (startedAt = 0),
+    quit: async () => void (startedAt = 0),
   }
 }
 

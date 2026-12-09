@@ -11,6 +11,7 @@ import { SettingsSheet } from "@/components/settings-sheet"
 import { UpdateButton } from "@/components/update-button"
 import { Button } from "@/components/ui/button"
 import { api, isCmdError, type Platform, type Settings, type Status } from "@/lib/api"
+import { useConfirmQuit } from "@/lib/confirm-quit"
 import { toMBps } from "@/lib/format"
 import { useFitWindowHeight } from "@/lib/fit-window"
 import { platform } from "@/lib/platform"
@@ -40,6 +41,7 @@ export function App() {
 
   const running = status?.running ?? false
   const locked = running || starting
+  useConfirmQuit(locked)
 
   React.useEffect(() => {
     void api.settings().then(setSettings).catch(showError)

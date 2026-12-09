@@ -20,6 +20,8 @@
     "clipboard-manager:allow-write-text",
     "updater:default",
     "process:allow-restart",
-    "opener:allow-open-url"
+    "opener:allow-open-url",
+    "dialog:allow-ask",
+    "core:window:allow-destroy"
   ]
 }

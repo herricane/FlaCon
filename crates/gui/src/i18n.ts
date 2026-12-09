@@ -81,6 +81,13 @@ const en = {
     launch: "Open at login",
     locked: "Stop acceleration to change the port or the proxy-software setting",
   },
+  quit: {
+    title: "Quit FlaCon?",
+    message:
+      "Acceleration will stop. Consoles using FlaCon as their proxy can't go online until you open FlaCon again or turn the proxy off on the console.",
+    ok: "Quit",
+    cancel: "Cancel",
+  },
   update: {
     available: "New version {{version}}",
     confirm: "Updating stops acceleration. Click again",
@@ -170,6 +177,12 @@ const zhHans: Strings = {
     bypassHint: "建议开启",
     launch: "开机自动启动",
     locked: "停止加速后才能修改端口和绕开代理软件的设置",
+  },
+  quit: {
+    title: "要退出 FlaCon 吗？",
+    message: "加速会停止。在重新打开 FlaCon 或在主机上关闭代理之前，设置了代理的主机将无法联网。",
+    ok: "退出",
+    cancel: "取消",
   },
   update: {
     available: "新版本 {{version}}",

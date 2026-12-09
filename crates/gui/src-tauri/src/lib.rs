@@ -5,18 +5,28 @@
 //! session runs.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use flacon_core::config::Config;
 use flacon_core::config_file::ConfigFile;
 use flacon_core::netenv;
 use flacon_core::session::{ListenError, Session, Snapshot};
 use serde::Serialize;
-use tauri::{Manager, State};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 use tokio::sync::Mutex;
 
 struct AppState {
     config_path: PathBuf,
     session: Mutex<Option<Session>>,
+    /// Set once the user has agreed to quit, so the exit that follows isn't questioned again.
+    quitting: AtomicBool,
+}
+
+impl AppState {
+    /// Whether acceleration is on (or being started: the lock is then held).
+    fn accelerating(&self) -> bool {
+        self.session.try_lock().map_or(true, |s| s.is_some())
+    }
 }
 
 /// An error the UI can show in the user's language: `code` selects the message, `detail` is for logs.
@@ -190,6 +200,48 @@ async fn start(state: State<'_, AppState>) -> CmdResult<Status> {
     Ok(status_of(session.as_ref(), port))
 }
 
+const QUIT_MENU_ID: &str = "quit";
+
+/// Quits, or while accelerating lets the UI ask first.
+fn request_quit(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if !state.quitting.load(Ordering::Acquire) && state.accelerating() {
+        let _ = app.emit("quit-requested", ());
+    } else {
+        app.exit(0);
+    }
+}
+
+/// The standard macOS menu, except that Quit (Cmd+Q) goes through [`request_quit`]: the system's
+/// own Quit item terminates the app at once, with no chance to ask.
+#[cfg(target_os = "macos")]
+fn macos_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem};
+    let menu = Menu::default(app)?;
+    if let Some(app_menu) = menu.items()?.first().and_then(|m| m.as_submenu().cloned()) {
+        let last = app_menu.items()?.len();
+        if last > 0 {
+            app_menu.remove_at(last - 1)?;
+        }
+        let quit = MenuItem::with_id(app, QUIT_MENU_ID, "Quit FlaCon", true, Some("CmdOrCtrl+Q"))?;
+        app_menu.append(&quit)?;
+    }
+    Ok(menu)
+}
+
+/// Stops acceleration, then quits. The UI calls this once the user has confirmed.
+#[tauri::command]
+async fn quit(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
+    state.quitting.store(true, Ordering::Release);
+    let session = state.session.lock().await.take();
+    if let Some(s) = session {
+        s.stop().await;
+        tracing::info!("acceleration stopped before quitting");
+    }
+    app.exit(0);
+    Ok(())
+}
+
 #[tauri::command]
 async fn stop(state: State<'_, AppState>) -> CmdResult<()> {
     let session = state.session.lock().await.take();
@@ -214,14 +266,18 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
         ))
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            app.set_menu(macos_menu(app.handle())?)?;
             app.manage(AppState {
                 config_path: Config::default_path(),
                 session: Mutex::new(None),
+                quitting: AtomicBool::new(false),
             });
             // The window starts hidden; the frontend shows it once it has sized it to the content
             // (fit-window.ts). Should that never happen, show it anyway.
@@ -237,6 +293,11 @@ pub fn run() {
             });
             Ok(())
         })
+        .on_menu_event(|app, event| {
+            if event.id() == QUIT_MENU_ID {
+                request_quit(app);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             settings,
             set_platform,
@@ -245,8 +306,21 @@ pub fn run() {
             console_host,
             status,
             start,
-            stop
+            stop,
+            quit
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running the FlaCon app");
+        .build(tauri::generate_context!())
+        .expect("error while building the FlaCon app")
+        .run(|app, event| {
+            // Any other exit request while accelerating (closing the window is handled in the UI,
+            // Cmd+Q by the menu above): let the UI ask first. Quitting from the Dock terminates
+            // the app directly; that's harmless, as acceleration changes nothing on the system.
+            if let RunEvent::ExitRequested { api, .. } = event {
+                let state = app.state::<AppState>();
+                if !state.quitting.load(Ordering::Acquire) && state.accelerating() {
+                    api.prevent_exit();
+                    let _ = app.emit("quit-requested", ());
+                }
+            }
+        });
 }
