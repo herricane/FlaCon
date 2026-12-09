@@ -22,10 +22,12 @@
 ## 核心设计
 1. **候选 IP 发现**：沿 CNAME 链找到 CDN 权威 DNS，带 EDNS Client Subnet（国内各省/运营商、HK/JP/SG/US）查询，收集边缘节点；内置种子列表兜底（后续由 GitHub Actions 每日更新）。
    - 实测：带代理工具（Clash/Surge 等 TUN + fake-IP）的机器上，系统 DNS 和发往公共 DNS 的 UDP 53 都会被劫持（返回 198.18.0.0/15）。因此发现走 **DoH**（AliDNS JSON 接口支持 `edns_client_subnet` 参数），并过滤 fake-IP 段。
+   - 实现（阶段 2a）：不自己沿 CNAME 找权威 DNS，而是通过公共 DoH（AliDNS、DNSPod，均会把 ECS 转发给权威）带 ECS 查询，效果等同且不受明文 DNS 劫持影响。地区网段见 `data/regions.toml`；`flacon discover --write-seeds` 生成种子。注意 DNSPod 不接受编码成 `%2F` 的网段，且并发高会限流。
    - 同一厂商的不同域名可能落在不同的 CDN 边缘集群（如 Switch 的 atum/sun/aqua 分属 Akamai 不同集群），候选 IP **按组**管理，不跨组混用。
 2. **候选校验**：用原域名做 SNI 握手 TLS，证书必须有效；明文 HTTP 域名发带 Host 的 HEAD 请求。
    - 实测：Switch CDN 证书由任天堂私有 CA "Nintendo Class 2 CA - G3" 签发（SAN 含 `*.hac.lp1.d4c.nintendo.net`），需用**内置 CA** 校验证书链，主机名照常校验。
 3. **测速打分**：TCP RTT 平滑值 + 丢包惩罚 + Top 5 低频吞吐测试；滞回切换（好 20% 以上才切）；保留主备节点，失败秒切，全部不可用时回退系统解析。
+   - 吞吐测试：Switch CDN 下载需要主机的客户端证书（无证书返回 403），无法主动下载测吞吐。改为**被动吞吐**：统计经优选节点的真实大流量连接（≥ 1MB）的下行速率，目前用于展示，后续可纳入打分。对能公开下载测试对象的平台（如 PS）再考虑主动吞吐测试。
    - 实测：TUN 模式下 TCP 建连由本机协议栈直接应答（约 1ms），TCP RTT 失真；同时记录 TCP 建连与 TLS 握手耗时，以**建连 + 握手总耗时**为主要延迟指标。
 4. **代理**：HTTP/1.1 绝对 URI 转发（keep-alive / chunked / Range）+ CONNECT 隧道；只有命中的加速域名才走优选 IP，其余正常解析直连。
 5. **域名发现日志**：记录主机访问过的所有域名，用来实测补全域名池。

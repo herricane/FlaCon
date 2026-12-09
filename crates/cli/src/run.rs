@@ -30,14 +30,9 @@ pub async fn run(config: Config) -> Result<()> {
     print_banner(&engine, addr);
 
     tokio::spawn(proxy::serve(engine.clone(), listener));
-    {
-        let engine = engine.clone();
-        tokio::spawn(async move {
-            tracing::info!("开始测速（期间加速域名暂时走系统解析）…");
-            engine.probe_all().await;
-            tracing::info!("测速完成，加速已生效");
-        });
-    }
+    tracing::info!("开始测速（期间加速域名暂时走系统解析）…");
+    // 调度器：测速 → 节点发现 → 定时重测 / 故障时提前重测
+    tokio::spawn(engine.clone().run());
     tokio::spawn(report(engine.clone()));
 
     tokio::signal::ctrl_c().await.context("无法监听 Ctrl-C")?;

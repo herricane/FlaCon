@@ -3,7 +3,7 @@
 //! 只选路，不解密、不篡改：CONNECT 隧道里的字节原样转发；明文 HTTP 只改写请求行
 //! （绝对 URI → 路径）并去掉逐跳头。命中加速域名的连接走优选节点，其余正常解析直连。
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant};
@@ -108,7 +108,7 @@ async fn tunnel(
 ) -> Result<()> {
     let (group, preferred) = engine.route(host);
     engine.saw_domain(host, group);
-    let mut up = match open_upstream(engine, host, port, group, &preferred, peer).await {
+    let (mut up, node) = match open_upstream(engine, host, port, group, &preferred, peer).await {
         Ok(up) => up,
         Err(e) => {
             respond(&mut client, 502, "Bad Gateway", &format!("{e:#}\n")).await;
@@ -123,8 +123,8 @@ async fn tunnel(
         up.write_all(leftover).await?;
         engine.stats.add_up(first);
     }
-    let (u, d) = pump(client, up, &engine.stats).await;
-    engine.stats.record_domain(host, group, first + u, d);
+    let p = pump(client, up, &engine.stats).await;
+    finish(engine, host, group, node, first + p.up, &p);
     Ok(())
 }
 
@@ -150,7 +150,7 @@ async fn forward(
     };
     let (group, preferred) = engine.route(&host);
     engine.saw_domain(&host, group);
-    let mut up = match open_upstream(engine, &host, port, group, &preferred, peer).await {
+    let (mut up, node) = match open_upstream(engine, &host, port, group, &preferred, peer).await {
         Ok(up) => up,
         Err(e) => {
             respond(&mut client, 502, "Bad Gateway", &format!("{e:#}\n")).await;
@@ -165,9 +165,24 @@ async fn forward(
     }
     let first = (head.len() + leftover.len()) as u64;
     engine.stats.add_up(first);
-    let (u, d) = pump(client, up, &engine.stats).await;
-    engine.stats.record_domain(&host, group, first + u, d);
+    let p = pump(client, up, &engine.stats).await;
+    finish(engine, &host, group, node, first + p.up, &p);
     Ok(())
+}
+
+/// 连接结束：按域名、按节点汇总。
+fn finish(
+    engine: &Engine,
+    host: &str,
+    group: Option<&str>,
+    node: Option<IpAddr>,
+    up: u64,
+    p: &Pumped,
+) {
+    engine.stats.record_domain(host, group, up, p.down);
+    if let (Some(g), Some(ip)) = (group, node) {
+        engine.stats.node_transfer(ip, g, p.down, p.down_active);
+    }
 }
 
 /// 发往代理自身的请求（origin-form）：状态接口与说明页。
@@ -208,17 +223,23 @@ async fn local(
     Ok(())
 }
 
-/// 连接上游并记录路由统计。
+/// 连接上游并记录路由统计。返回（连接，连到的优选节点 IP；回退或直连时为 None）。
+/// 连不上的优选节点会报告给引擎，触发故障切换。
 async fn open_upstream(
     engine: &Engine,
     host: &str,
     port: u16,
     group: Option<&str>,
-    preferred: &[std::net::IpAddr],
+    preferred: &[IpAddr],
     peer: SocketAddr,
-) -> Result<TcpStream> {
+) -> Result<(TcpStream, Option<IpAddr>)> {
     let started = Instant::now();
-    match upstream::connect(host, port, preferred, CONNECT_TIMEOUT).await {
+    let on_fail = |ip| {
+        if let Some(g) = group {
+            engine.report_failure(g, ip);
+        }
+    };
+    match upstream::connect(host, port, preferred, CONNECT_TIMEOUT, on_fail).await {
         Ok(c) => {
             let kind = match (group, c.preferred) {
                 (None, _) => RouteKind::Direct,
@@ -239,7 +260,8 @@ async fn open_upstream(
                 }
                 RouteKind::Direct => log("直连"),
             }
-            Ok(c.stream)
+            let node = (kind == RouteKind::Accelerated).then(|| c.addr.ip());
+            Ok((c.stream, node))
         }
         Err(e) => {
             engine.stats.failed();
@@ -393,14 +415,27 @@ async fn respond(client: &mut TcpStream, code: u16, reason: &str, body: &str) {
 }
 
 /// 双向转发，直到两个方向都结束或两边都空闲超过 IDLE_TIMEOUT。返回（上行字节，下行字节）。
-async fn pump(client: TcpStream, upstream: TcpStream, stats: &Stats) -> (u64, u64) {
+/// 转发结果。
+struct Pumped {
+    up: u64,
+    down: u64,
+    /// 下行从第一个字节到最后一个字节的时长（用于计算真实下载速率）。
+    down_active: Duration,
+}
+
+async fn pump(client: TcpStream, upstream: TcpStream, stats: &Stats) -> Pumped {
     let started = Instant::now();
     let last = AtomicU64::new(0); // 最近一次活动距 started 的毫秒数
     let (cr, cw) = client.into_split();
     let (ur, uw) = upstream.into_split();
     let up = copy_half(cr, uw, started, &last, |n| stats.add_up(n));
     let down = copy_half(ur, cw, started, &last, |n| stats.add_down(n));
-    tokio::join!(up, down)
+    let ((up, _), (down, down_active)) = tokio::join!(up, down);
+    Pumped {
+        up,
+        down,
+        down_active,
+    }
 }
 
 async fn copy_half(
@@ -409,9 +444,11 @@ async fn copy_half(
     started: Instant,
     last: &AtomicU64,
     count: impl Fn(u64),
-) -> u64 {
+) -> (u64, Duration) {
     let mut buf = vec![0u8; BUF_SIZE];
     let mut total = 0u64;
+    let mut first_byte: Option<Instant> = None;
+    let mut last_byte = started;
     loop {
         let n = match tokio::time::timeout(IDLE_TIMEOUT, r.read(&mut buf)).await {
             Ok(Ok(0)) | Ok(Err(_)) => break,
@@ -432,9 +469,12 @@ async fn copy_half(
         last.store(started.elapsed().as_millis() as u64, Relaxed);
         count(n as u64);
         total += n as u64;
+        let now = Instant::now();
+        first_byte.get_or_insert(now);
+        last_byte = now;
     }
     let _ = w.shutdown().await; // 半关闭，把 EOF 传给对端
-    total
+    (total, first_byte.map_or(Duration::ZERO, |f| last_byte - f))
 }
 
 #[cfg(test)]

@@ -28,3 +28,13 @@ timeout_ms = 3000
 rounds = 3
 # 同时探测的连接数上限
 concurrency = 32
+# 运行期间每隔多少秒重新测速（至少 60）
+interval_secs = 600
+# 滞回：新的最优节点要比当前主节点快这么多百分比才切换，防止来回切换
+switch_percent = 20
+
+[discovery]
+# 运行期间是否通过 DoH + ECS 自动发现各地区的节点
+enabled = true
+# 每隔多少秒重新发现（至少 600）
+interval_secs = 21600

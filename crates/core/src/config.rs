@@ -33,6 +33,7 @@ pub struct Config {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub domain_log: Option<PathBuf>,
     pub probe: ProbeConfig,
+    pub discovery: DiscoveryConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -44,6 +45,19 @@ pub struct ProbeConfig {
     pub rounds: u32,
     /// 同时探测的连接数上限。
     pub concurrency: usize,
+    /// 运行期间每隔多少秒重新测速。
+    pub interval_secs: u64,
+    /// 滞回：新的最优节点要比当前主节点快这么多（百分比）才切换。
+    pub switch_percent: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DiscoveryConfig {
+    /// 运行期间是否通过 DoH + ECS 发现多地区节点。
+    pub enabled: bool,
+    /// 每隔多少秒重新发现一次。
+    pub interval_secs: u64,
 }
 
 impl Default for Config {
@@ -55,6 +69,7 @@ impl Default for Config {
             seeds: None,
             domain_log: Some(PathBuf::from(DEFAULT_DOMAIN_LOG)),
             probe: ProbeConfig::default(),
+            discovery: DiscoveryConfig::default(),
         }
     }
 }
@@ -65,7 +80,25 @@ impl Default for ProbeConfig {
             timeout_ms: 3000,
             rounds: 3,
             concurrency: 32,
+            interval_secs: 600,
+            switch_percent: 20,
         }
+    }
+}
+
+impl Default for DiscoveryConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            interval_secs: 6 * 3600,
+        }
+    }
+}
+
+impl ProbeConfig {
+    /// 切换阈值（0.0 ~ 1.0）。
+    pub fn switch_margin(&self) -> f64 {
+        f64::from(self.switch_percent) / 100.0
     }
 }
 
@@ -132,6 +165,15 @@ impl Config {
         let p = &self.probe;
         if p.timeout_ms == 0 || p.rounds == 0 || p.concurrency == 0 {
             bail!("probe.timeout_ms / rounds / concurrency 必须大于 0");
+        }
+        if p.interval_secs < 60 {
+            bail!("probe.interval_secs 不能小于 60（测速太频繁会给 CDN 造成压力）");
+        }
+        if p.switch_percent >= 100 {
+            bail!("probe.switch_percent 必须小于 100");
+        }
+        if self.discovery.interval_secs < 600 {
+            bail!("discovery.interval_secs 不能小于 600");
         }
         Ok(())
     }
@@ -219,6 +261,12 @@ mod tests {
         assert!(Config::from_toml("platforms = []").is_err());
         assert!(Config::from_toml("listen = \"0.0.0.0:0\"").is_err());
         assert!(Config::from_toml("[probe]\nrounds = 0").is_err());
+        assert!(Config::from_toml("[probe]\ninterval_secs = 10").is_err());
+        assert!(Config::from_toml("[probe]\nswitch_percent = 100").is_err());
+        assert!(Config::from_toml("[discovery]\ninterval_secs = 1").is_err());
+        let cfg = Config::from_toml("[discovery]\nenabled = false").unwrap();
+        assert!(!cfg.discovery.enabled);
+        assert_eq!(Config::default().probe.switch_margin(), 0.2);
         assert!(Config::from_toml("unknown = 1").is_err());
     }
 

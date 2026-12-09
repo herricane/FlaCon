@@ -66,6 +66,51 @@ pub fn select(results: &[ProbeResult], backups: usize) -> Option<Selection> {
     })
 }
 
+/// 重新选点的结果。
+#[derive(Debug, Clone, PartialEq)]
+pub enum Reselect {
+    /// 没有可用节点。
+    None,
+    /// 保留当前主节点（备用节点按新排名刷新）。
+    Kept(Selection),
+    /// 换了主节点（首次选点也算）。
+    Switched(Selection),
+}
+
+/// 带滞回的重新选点：新的最优节点要比当前主节点**好 `margin`（0.2 = 20%）以上**才切换，
+/// 避免测速抖动导致来回切换；当前主节点本轮不可用时直接切换。
+pub fn reselect(
+    results: &[ProbeResult],
+    current: Option<IpAddr>,
+    margin: f64,
+    backups: usize,
+) -> Reselect {
+    let ranked = rank(results);
+    let Some(best) = ranked.first() else {
+        return Reselect::None;
+    };
+    let cur = current.and_then(|ip| ranked.iter().find(|r| r.result.ip == ip));
+    let (primary, score, switched) = match cur {
+        Some(c) if best.score >= c.score * (1.0 - margin) => (c.result.ip, c.score, false),
+        _ => (best.result.ip, best.score, true),
+    };
+    let sel = Selection {
+        primary,
+        backups: ranked
+            .iter()
+            .map(|r| r.result.ip)
+            .filter(|&ip| ip != primary)
+            .take(backups)
+            .collect(),
+        score,
+    };
+    if switched && current != Some(primary) {
+        Reselect::Switched(sel)
+    } else {
+        Reselect::Kept(sel)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -112,5 +157,59 @@ mod tests {
         );
         assert_eq!(sel.ips().count(), 3);
         assert!(select(&results[3..4], 2).is_none());
+    }
+
+    fn ip(s: &str) -> IpAddr {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn reselect_with_hysteresis() {
+        let results = vec![
+            result("1.0.0.1", &[50, 50, 50], 0), // 当前主节点，50
+            result("1.0.0.2", &[45, 45, 45], 0), // 好 10%，不够 20%
+            result("1.0.0.3", &[60, 60, 60], 0),
+        ];
+        // 首次选点
+        let Reselect::Switched(s) = reselect(&results, None, 0.2, 2) else {
+            panic!("首次选点应为 Switched");
+        };
+        assert_eq!(s.primary, ip("1.0.0.2"));
+
+        // 新最优只好 10%：保留当前主节点，备用节点按新排名
+        let Reselect::Kept(s) = reselect(&results, Some(ip("1.0.0.1")), 0.2, 2) else {
+            panic!("应保留");
+        };
+        assert_eq!(s.primary, ip("1.0.0.1"));
+        assert_eq!(s.score, 50.0);
+        assert_eq!(s.backups, [ip("1.0.0.2"), ip("1.0.0.3")]);
+
+        // 新最优好 30%：切换
+        let mut better = results.clone();
+        better[1] = result("1.0.0.2", &[35, 35, 35], 0);
+        let Reselect::Switched(s) = reselect(&better, Some(ip("1.0.0.1")), 0.2, 2) else {
+            panic!("应切换");
+        };
+        assert_eq!(s.primary, ip("1.0.0.2"));
+        assert_eq!(s.backups, [ip("1.0.0.1"), ip("1.0.0.3")]);
+
+        // 当前主节点本轮不可用：直接切换
+        let mut dead = results.clone();
+        dead[0] = result("1.0.0.1", &[], 3);
+        let Reselect::Switched(s) = reselect(&dead, Some(ip("1.0.0.1")), 0.2, 2) else {
+            panic!("主节点不可用应切换");
+        };
+        assert_eq!(s.primary, ip("1.0.0.2"));
+
+        // 当前主节点就是最优：Kept
+        assert!(matches!(
+            reselect(&results, Some(ip("1.0.0.2")), 0.2, 2),
+            Reselect::Kept(_)
+        ));
+        // 全部不可用
+        assert_eq!(
+            reselect(&dead[..1], Some(ip("1.0.0.1")), 0.2, 2),
+            Reselect::None
+        );
     }
 }

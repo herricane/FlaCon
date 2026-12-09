@@ -55,7 +55,7 @@ async fn setup(name: &str) -> Setup {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
         dir.join("platforms.toml"),
-        "[[platforms]]\nid = \"t\"\nname = \"T\"\n[[platforms.groups]]\nid = \"g\"\ndomains = [\"accel.invalid\", \"*.wild.invalid\"]\n",
+        "[[platforms]]\nid = \"t\"\nname = \"T\"\n[[platforms.groups]]\nid = \"g\"\ndomains = [\"accel.invalid\", \"*.wild.invalid\", \"localhost\"]\n",
     )
     .unwrap();
     std::fs::write(
@@ -78,7 +78,7 @@ async fn setup(name: &str) -> Setup {
 async fn read_until(s: &mut TcpStream, needle: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut buf = [0u8; 4096];
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(Duration::from_secs(10), async {
         while !out.windows(needle.len()).any(|w| w == needle) {
             let n = s.read(&mut buf).await.unwrap();
             assert!(
@@ -235,4 +235,74 @@ async fn status_requests_are_not_counted() {
     }
     let c = s.engine.status().counters;
     assert_eq!((c.connections_total, c.connections_active), (0, 0));
+}
+
+/// 连不上的优选 IP：假上游只监听 127.0.0.1，连 [::1] 的同一端口会被立即拒绝。
+/// （不用 127.0.0.2：macOS 上它不可达，连接会一直挂到超时。）
+const DEAD: &str = "::1";
+
+#[tokio::test]
+async fn dead_primary_fails_over_to_backup_immediately() {
+    let up = echo_upstream().await;
+    let s = setup("failover").await;
+    let dead: std::net::IpAddr = DEAD.parse().unwrap();
+    s.engine.set_selection(
+        "g",
+        Selection {
+            primary: dead,
+            backups: vec![up.ip()],
+            score: 1.0,
+        },
+    );
+
+    // 第一条连接：主节点连不上 → 同一请求内改连备用节点，成功
+    for round in 0..2 {
+        let mut c = TcpStream::connect(s.proxy).await.unwrap();
+        c.write_all(format!("CONNECT accel.invalid:{} HTTP/1.1\r\n\r\nhi", up.port()).as_bytes())
+            .await
+            .unwrap();
+        let got = read_until(&mut c, b"ECHO:hi").await;
+        assert!(got.starts_with(b"HTTP/1.1 200 "), "第 {round} 轮");
+    }
+
+    let st = s.engine.status();
+    let g = &st.groups[0];
+    // 备用节点已提升为主节点，故障节点排在最后并处于冷却中
+    assert_eq!(g.primary, Some(up.ip()));
+    assert_eq!(g.backups, [dead]);
+    assert_eq!(g.cooling, [dead]);
+    assert_eq!(g.switches, 1);
+    assert_eq!(st.counters.failovers, 1);
+    assert_eq!(st.counters.connections_accelerated, 2);
+    // 第二条连接直接走新的主节点，不再尝试故障节点
+    let dead_node = st.nodes.iter().find(|n| n.ip == dead).unwrap();
+    assert_eq!(dead_node.failures, 1);
+}
+
+#[tokio::test]
+async fn all_preferred_dead_falls_back_to_system_dns() {
+    let up = echo_upstream().await;
+    let s = setup("degrade").await;
+    s.engine.set_selection(
+        "g",
+        Selection {
+            primary: DEAD.parse().unwrap(),
+            backups: vec![],
+            score: 1.0,
+        },
+    );
+    // localhost 属于加速组 g：优选节点全不可用 → 回退系统解析 → 127.0.0.1
+    let mut c = TcpStream::connect(s.proxy).await.unwrap();
+    c.write_all(format!("CONNECT localhost:{} HTTP/1.1\r\n\r\nyo", up.port()).as_bytes())
+        .await
+        .unwrap();
+    read_until(&mut c, b"ECHO:yo").await;
+
+    let st = s.engine.status();
+    assert_eq!(st.counters.connections_fallback, 1);
+    assert_eq!(st.counters.connections_accelerated, 0);
+    // 冷却期间路由里没有优选 IP，直接走系统解析
+    let (group, ips) = s.engine.route("localhost");
+    assert_eq!(group, Some("g"));
+    assert!(ips.is_empty());
 }

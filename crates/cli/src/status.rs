@@ -74,9 +74,17 @@ fn print(st: &Status) {
         fmt::bytes(c.bytes_down),
         fmt::bytes(c.bytes_up)
     );
+    println!(
+        "切换：故障切换 {} 次，测速后切换 {} 次",
+        c.failovers, c.reselects
+    );
 
     println!("\n加速组：");
     for g in &st.groups {
+        let probed = g.last_probe_secs.map_or_else(
+            || "尚未测速".to_owned(),
+            |s| format!("{} 前测速", fmt::duration(s)),
+        );
         match (g.primary, g.score_ms) {
             (Some(p), Some(score)) => {
                 let backups: Vec<_> = g.backups.iter().map(ToString::to_string).collect();
@@ -91,8 +99,40 @@ fn print(st: &Status) {
                         backups.join(", ")
                     }
                 );
+                let cooling = if g.cooling.is_empty() {
+                    String::new()
+                } else {
+                    let ips: Vec<_> = g.cooling.iter().map(ToString::to_string).collect();
+                    format!("，冷却中 {}", ips.join(", "))
+                };
+                println!(
+                    "  {:<14} {probed}，候选 {} 个，切换 {} 次{cooling}",
+                    "", g.candidates, g.switches
+                );
             }
-            _ => println!("  {:<14} 尚无可用节点（走系统解析）", g.id),
+            _ => println!("  {:<14} 尚无可用节点（走系统解析），{probed}", g.id),
+        }
+    }
+
+    let busy: Vec<_> = st
+        .nodes
+        .iter()
+        .filter(|n| n.bytes_down > 0 || n.failures > 0)
+        .collect();
+    if !busy.is_empty() {
+        println!("\n节点实测（来自真实下载流量）：");
+        for n in busy.iter().take(10) {
+            let rate = |r: Option<f64>| r.map_or_else(|| "-".to_owned(), fmt::rate);
+            println!(
+                "  {:<15} {:<14} ↓ {:>10}  最近 {}  峰值 {}  连接 {}  失败 {}",
+                n.ip.to_string(),
+                n.group,
+                fmt::bytes(n.bytes_down),
+                rate(n.last_rate),
+                rate(n.peak_rate),
+                n.connections,
+                n.failures
+            );
         }
     }
 

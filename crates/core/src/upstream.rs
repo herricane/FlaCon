@@ -15,12 +15,13 @@ pub struct Connected {
 }
 
 /// 连接 `host:port`。依次尝试 `preferred` 中的 IP，都失败再用系统解析。
-/// 每次尝试都受 `timeout` 限制。
+/// 每次尝试都受 `timeout` 限制。每个连不上的优选 IP 都会调用一次 `on_fail`。
 pub async fn connect(
     host: &str,
     port: u16,
     preferred: &[IpAddr],
     timeout: Duration,
+    on_fail: impl Fn(IpAddr),
 ) -> Result<Connected> {
     for &ip in preferred {
         let addr = SocketAddr::new(ip, port);
@@ -32,7 +33,10 @@ pub async fn connect(
                     preferred: true,
                 });
             }
-            Err(e) => tracing::warn!(%host, %addr, "优选节点连接失败，尝试下一个：{e:#}"),
+            Err(e) => {
+                tracing::warn!(%host, %addr, "优选节点连接失败，尝试下一个：{e:#}");
+                on_fail(ip);
+            }
         }
     }
 
@@ -79,22 +83,32 @@ mod tests {
         tokio::spawn(async move { while listener.accept().await.is_ok() {} });
 
         // 优选 IP 可用
+        let failed = std::sync::Mutex::new(Vec::new());
         let c = connect(
             "localhost",
             port,
             &["127.0.0.1".parse().unwrap()],
             Duration::from_secs(2),
+            |ip| failed.lock().unwrap().push(ip),
         )
         .await
         .unwrap();
         assert!(c.preferred);
+        assert!(failed.lock().unwrap().is_empty());
 
         // 优选 IP 不可用（127.0.0.2 在 macOS 上默认不可达，Linux 上可达但端口无人监听）→ 回退解析
         let dead: IpAddr = "127.0.0.2".parse().unwrap();
-        let c = connect("127.0.0.1", port, &[dead], Duration::from_millis(500))
-            .await
-            .unwrap();
+        let c = connect(
+            "127.0.0.1",
+            port,
+            &[dead],
+            Duration::from_millis(500),
+            |ip| failed.lock().unwrap().push(ip),
+        )
+        .await
+        .unwrap();
         assert!(!c.preferred);
+        assert_eq!(*failed.lock().unwrap(), [dead]);
         assert_eq!(c.addr.port(), port);
     }
 }

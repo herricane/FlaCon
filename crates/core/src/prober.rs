@@ -271,6 +271,7 @@ mod tests {
             timeout_ms: 2000,
             rounds: 3,
             concurrency: 2,
+            ..ProbeConfig::default()
         };
         let ip: IpAddr = "127.0.0.1".parse().unwrap();
         let res = probe_ips(&http_target(port), &[ip, ip], &cfg).await;

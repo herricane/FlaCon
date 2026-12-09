@@ -19,6 +19,8 @@ pub enum Kind {
     Int,
     /// 逗号分隔的字符串列表。
     List,
+    /// 布尔：on/off、true/false、1/0、yes/no。
+    Bool,
     /// 端口号（只改 `listen` 的端口部分）。
     Port,
 }
@@ -77,6 +79,26 @@ pub const KEYS: &[Key] = &[
         kind: Kind::Int,
         help: "测速时同时进行的连接数上限",
     },
+    Key {
+        name: "probe.interval_secs",
+        kind: Kind::Int,
+        help: "运行期间每隔多少秒重新测速（至少 60）",
+    },
+    Key {
+        name: "probe.switch_percent",
+        kind: Kind::Int,
+        help: "新节点要比当前主节点快多少百分比才切换（防止来回切换）",
+    },
+    Key {
+        name: "discovery.enabled",
+        kind: Kind::Bool,
+        help: "运行期间是否自动发现多地区节点（on / off）",
+    },
+    Key {
+        name: "discovery.interval_secs",
+        kind: Kind::Int,
+        help: "每隔多少秒重新发现节点（至少 600）",
+    },
 ];
 
 /// 查配置项；不存在时报错并列出所有可用项。
@@ -107,6 +129,15 @@ pub fn get(config: &Config, name: &str) -> Result<String> {
         "probe.timeout_ms" => config.probe.timeout_ms.to_string(),
         "probe.rounds" => config.probe.rounds.to_string(),
         "probe.concurrency" => config.probe.concurrency.to_string(),
+        "probe.interval_secs" => config.probe.interval_secs.to_string(),
+        "probe.switch_percent" => config.probe.switch_percent.to_string(),
+        "discovery.enabled" => if config.discovery.enabled {
+            "on"
+        } else {
+            "off"
+        }
+        .to_owned(),
+        "discovery.interval_secs" => config.discovery.interval_secs.to_string(),
         other => bail!("配置项 {other:?} 不支持读取"),
     })
 }
@@ -161,6 +192,14 @@ impl ConfigFile {
                     .parse()
                     .with_context(|| format!("{input:?} 不是有效的非负整数"))?;
                 (k.name, value(i64::from(n)))
+            }
+            Kind::Bool => {
+                let b = match input.to_ascii_lowercase().as_str() {
+                    "on" | "true" | "1" | "yes" => true,
+                    "off" | "false" | "0" | "no" => false,
+                    _ => bail!("{input:?} 不是有效的开关值，请用 on 或 off"),
+                };
+                (k.name, value(b))
             }
             Kind::List => {
                 let mut arr = Array::new();
@@ -265,6 +304,9 @@ mod tests {
         assert!(text.contains("\"0.0.0.0:8888\""), "{text}");
 
         f.set("probe.rounds", "5").unwrap();
+        f.set("discovery.enabled", "off").unwrap();
+        assert!(!f.config().unwrap().discovery.enabled);
+        assert!(f.set("discovery.enabled", "maybe").is_err());
         f.set("platforms", "switch, ").unwrap();
         let cfg = f.config().unwrap();
         assert_eq!(cfg.probe.rounds, 5);
