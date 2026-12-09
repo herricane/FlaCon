@@ -62,6 +62,8 @@ export interface Api {
   stop(): Promise<void>
   /** Stops acceleration, then quits the app. */
   quit(): Promise<void>
+  /** Whether the window should stay hidden at launch (opened at login on macOS). */
+  startHidden(): Promise<boolean>
 }
 
 const tauriApi: Api = {
@@ -75,6 +77,7 @@ const tauriApi: Api = {
   start: () => invoke("start"),
   stop: () => invoke("stop"),
   quit: () => invoke("quit"),
+  startHidden: () => invoke("start_hidden"),
 }
 
 // ---- Simulated backend (browser only) ----
@@ -151,6 +154,7 @@ function mockApi(): Api {
     },
     stop: async () => void (startedAt = 0),
     quit: async () => void (startedAt = 0),
+    startHidden: async () => false,
   }
 }
 

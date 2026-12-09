@@ -81,6 +81,11 @@ const en = {
     bypass: "Go around proxy software (TUN)",
     bypassHint: "Recommended",
     launch: "Open at login",
+    launchHint: "Opens in the background",
+    autoStart: "Start accelerating when opened",
+    keepRunning: "Keep running when the window is closed",
+    keepRunningHintMac: "Click the Dock icon to bring the window back",
+    keepRunningHint: "Closing the window minimizes it",
     locked: "Stop acceleration to change the port or the proxy-software setting",
   },
   quit: {
@@ -180,6 +185,11 @@ const zhHans: Strings = {
     bypass: "绕开代理软件（TUN）",
     bypassHint: "建议开启",
     launch: "开机自动启动",
+    launchHint: "在后台打开，不弹出窗口",
+    autoStart: "打开后自动开始加速",
+    keepRunning: "关闭窗口后继续运行",
+    keepRunningHintMac: "点击程序坞里的图标可以重新打开窗口",
+    keepRunningHint: "关闭窗口会将其最小化",
     locked: "停止加速后才能修改端口和绕开代理软件的设置",
   },
   quit: {

@@ -11,11 +11,12 @@ import { SettingsSheet } from "@/components/settings-sheet"
 import { UpdateButton } from "@/components/update-button"
 import { Button } from "@/components/ui/button"
 import { api, isCmdError, type Platform, type Settings, type Status } from "@/lib/api"
-import { useConfirmQuit } from "@/lib/confirm-quit"
 import { toMBps } from "@/lib/format"
 import { useFitWindowHeight } from "@/lib/fit-window"
 import { platform } from "@/lib/platform"
+import { getPrefs } from "@/lib/prefs"
 import { cn } from "@/lib/utils"
+import { useWindowClose } from "@/lib/window-close"
 
 const mac = platform === "mac"
 
@@ -41,11 +42,18 @@ export function App() {
 
   const running = status?.running ?? false
   const locked = running || starting
-  useConfirmQuit(locked)
+  useWindowClose(locked)
 
   React.useEffect(() => {
     void api.settings().then(setSettings).catch(showError)
-    void api.status().then(setStatus).catch(showError)
+    void api
+      .status()
+      .then((st) => {
+        setStatus(st)
+        // "Start accelerating when opened"
+        if (getPrefs().autoStart && !st.running) void toggle()
+      })
+      .catch(showError)
     void api.consoleHost().then(setIdleHost).catch(() => {})
     void api.version().then(setVersion).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps

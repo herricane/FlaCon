@@ -20,7 +20,12 @@ struct AppState {
     session: Mutex<Option<Session>>,
     /// Set once the user has agreed to quit, so the exit that follows isn't questioned again.
     quitting: AtomicBool,
+    /// Started at login on macOS: stay in the Dock without showing the window.
+    start_hidden: bool,
 }
+
+/// Passed by the login item, so the app knows it wasn't opened by the user.
+const AUTOSTART_ARG: &str = "--autostart";
 
 impl AppState {
     /// Whether acceleration is on (or being started: the lock is then held).
@@ -229,6 +234,12 @@ fn macos_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     Ok(menu)
 }
 
+/// Whether to keep the window hidden at launch (opened at login on macOS).
+#[tauri::command]
+fn start_hidden(state: State<'_, AppState>) -> bool {
+    state.start_hidden
+}
+
 /// Stops acceleration, then quits. The UI calls this once the user has confirmed.
 #[tauri::command]
 async fn quit(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
@@ -269,7 +280,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            None,
+            Some(vec![AUTOSTART_ARG]),
         ))
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -278,11 +289,18 @@ pub fn run() {
                 config_path: Config::default_path(),
                 session: Mutex::new(None),
                 quitting: AtomicBool::new(false),
+                // Elsewhere a hidden window can't be found again until there's a tray icon
+                start_hidden: cfg!(target_os = "macos")
+                    && std::env::args().any(|a| a == AUTOSTART_ARG),
             });
             // The window starts hidden; the frontend shows it once it has sized it to the content
             // (fit-window.ts). Should that never happen, show it anyway.
             let handle = app.handle().clone();
+            let start_hidden = app.state::<AppState>().start_hidden;
             std::thread::spawn(move || {
+                if start_hidden {
+                    return;
+                }
                 std::thread::sleep(std::time::Duration::from_secs(3));
                 if let Some(window) = handle.get_webview_window("main")
                     && !window.is_visible().unwrap_or(true)
@@ -307,7 +325,8 @@ pub fn run() {
             status,
             start,
             stop,
-            quit
+            quit,
+            start_hidden
         ])
         .build(tauri::generate_context!())
         .expect("error while building the FlaCon app")
@@ -315,12 +334,26 @@ pub fn run() {
             // Any other exit request while accelerating (closing the window is handled in the UI,
             // Cmd+Q by the menu above): let the UI ask first. Quitting from the Dock terminates
             // the app directly; that's harmless, as acceleration changes nothing on the system.
-            if let RunEvent::ExitRequested { api, .. } = event {
-                let state = app.state::<AppState>();
-                if !state.quitting.load(Ordering::Acquire) && state.accelerating() {
-                    api.prevent_exit();
-                    let _ = app.emit("quit-requested", ());
+            match event {
+                RunEvent::ExitRequested { api, .. } => {
+                    let state = app.state::<AppState>();
+                    if !state.quitting.load(Ordering::Acquire) && state.accelerating() {
+                        api.prevent_exit();
+                        let _ = app.emit("quit-requested", ());
+                    }
                 }
+                // Clicking the Dock icon (or opening the app again) brings a closed window back
+                #[cfg(target_os = "macos")]
+                RunEvent::Reopen {
+                    has_visible_windows: false,
+                    ..
+                } => {
+                    if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.show();
+                        let _ = window.set_focus();
+                    }
+                }
+                _ => {}
             }
         });
 }

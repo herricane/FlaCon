@@ -7,7 +7,7 @@
 import { currentMonitor, getCurrentWindow, LogicalPosition, LogicalSize } from "@tauri-apps/api/window"
 import * as React from "react"
 
-import { inTauri } from "@/lib/api"
+import { api, inTauri } from "@/lib/api"
 
 /** Never shorter than this, so the settings sheet always fits. */
 const MIN_HEIGHT = 560
@@ -26,6 +26,8 @@ export function useFitWindowHeight(
     const win = getCurrentWindow()
     let shown = false
     let timer = 0
+    // Opened at login on macOS: size the window but leave it hidden until the Dock icon is clicked
+    const hidden = api.startHidden().catch(() => false)
 
     const fit = async () => {
       const r = root.current
@@ -73,6 +75,7 @@ export function useFitWindowHeight(
       }
       if (!shown) {
         shown = true
+        if (await hidden) return
         await win.center().catch(() => {})
         await win.show().catch(() => {})
         await win.setFocus().catch(() => {})

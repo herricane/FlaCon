@@ -14,6 +14,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Switch } from "@/components/ui/switch"
 import { setLangChoice, storedLangChoice, type LangChoice } from "@/i18n"
 import { inTauri } from "@/lib/api"
+import { platform } from "@/lib/platform"
+import { setPref, usePrefs } from "@/lib/prefs"
 
 export function SettingsSheet({
   open,
@@ -38,6 +40,7 @@ export function SettingsSheet({
   const { theme, setTheme } = useTheme()
   const [lang, setLang] = React.useState<LangChoice>(storedLangChoice)
   const [autostart, setAutostart] = React.useState(false)
+  const prefs = usePrefs()
 
   React.useEffect(() => {
     if (open && inTauri) void isEnabled().then(setAutostart).catch(() => {})
@@ -130,8 +133,34 @@ export function SettingsSheet({
               />
             </Field>
             <Field orientation="horizontal" className="border-t py-2.5">
-              <FieldLabel htmlFor="autostart">{t("settings.launch")}</FieldLabel>
+              <FieldContent>
+                <FieldLabel htmlFor="autostart">{t("settings.launch")}</FieldLabel>
+                {platform === "mac" && (
+                  <FieldDescription className="text-[11.5px]">{t("settings.launchHint")}</FieldDescription>
+                )}
+              </FieldContent>
               <Switch id="autostart" checked={autostart} onCheckedChange={toggleAutostart} />
+            </Field>
+            <Field orientation="horizontal" className="border-t py-2.5">
+              <FieldLabel htmlFor="auto-accelerate">{t("settings.autoStart")}</FieldLabel>
+              <Switch
+                id="auto-accelerate"
+                checked={prefs.autoStart}
+                onCheckedChange={(on) => setPref("autoStart", on)}
+              />
+            </Field>
+            <Field orientation="horizontal" className="border-t py-2.5">
+              <FieldContent>
+                <FieldLabel htmlFor="keep-running">{t("settings.keepRunning")}</FieldLabel>
+                <FieldDescription className="text-[11.5px]">
+                  {t(platform === "mac" ? "settings.keepRunningHintMac" : "settings.keepRunningHint")}
+                </FieldDescription>
+              </FieldContent>
+              <Switch
+                id="keep-running"
+                checked={!prefs.closeQuits}
+                onCheckedChange={(on) => setPref("closeQuits", !on)}
+              />
             </Field>
           </div>
         </FieldGroup>
