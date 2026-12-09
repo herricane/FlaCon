@@ -47,7 +47,8 @@ The tokens are the ones in `gui-mockup-v4.html` (`:root`, plus dark under `prefe
 
 - **Surfaces:** `--window`, `--surface`, `--surface-2`.
 - **Text:** `--text`, `--text-2`, `--text-3`.
-- **Accent:** `--accent` (light `#0891b2`, dark `#22d3ee`) and `--accent-2` (used only by the ring arc).
+- **Accent:** `--accent` (light `#0891b2`, dark `#22d3ee`).
+- **Speed arc ("aurora flow"):** no purple and no blue-to-violet gradient. The arc loops through four neighbouring cool hues (`--flow-1..4`: sky → cyan → teal → emerald), and the colours flow along the arc, faster as the download rate rises. While finding nodes, a comet (fading tail, bright head) circles the track. Drawn on a canvas (SVG has no conic gradients); the loop stops when the ring is off, and the flow freezes under reduced motion.
 - **Status:** `--ok`.
 
 They map onto shadcn semantic CSS variables in the app.

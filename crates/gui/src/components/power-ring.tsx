@@ -1,16 +1,16 @@
-// The big power ring: off → finding nodes → on (live speed inside, arc shows the rate).
+// The big power ring: off → finding nodes → on (live speed inside, the flowing arc shows the rate).
 
 import NumberFlow from "@number-flow/react"
 import { PowerIcon } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
+import { FlowArc } from "@/components/flow-arc"
 import { cn } from "@/lib/utils"
 
 export type RingState = "off" | "probing" | "on"
 
 const SIZE = 248
 const R = 112
-const C = 2 * Math.PI * R
 /** Full ring = 125 MB/s (1 Gbps), square-root scale so everyday speeds still move it. */
 const FULL_MBPS = 125
 
@@ -41,7 +41,6 @@ export function PowerRing({
   const { t } = useTranslation()
   const moving = mbps > 0.05
   const frac = state === "on" ? Math.max(0.02, Math.min(1, Math.sqrt(mbps / FULL_MBPS))) : 0
-  const offset = state === "probing" ? C * 0.75 : C * (1 - frac)
 
   return (
     <button
@@ -55,36 +54,16 @@ export function PowerRing({
       <svg
         viewBox="0 0 248 248"
         aria-hidden
-        className={cn(
-          "absolute inset-0 -rotate-90",
-          state === "probing" && "animate-[ring-spin_1.1s_linear_infinite]",
-        )}
+        className="absolute inset-0 -rotate-90"
       >
-        <defs>
-          <linearGradient id="ring-grad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" style={{ stopColor: "var(--brand)" }} />
-            <stop offset="1" style={{ stopColor: "var(--brand-2)" }} />
-          </linearGradient>
-        </defs>
         <g style={{ stroke: "var(--ring-track)" }}>
           {TICKS.map((k, i) => (
             <line key={i} x1={k.x1} y1={k.y1} x2={k.x2} y2={k.y2} strokeWidth={k.w} />
           ))}
         </g>
         <circle cx="124" cy="124" r={R} fill="none" strokeWidth="6" style={{ stroke: "var(--ring-track)" }} />
-        <circle
-          cx="124"
-          cy="124"
-          r={R}
-          fill="none"
-          strokeWidth="6"
-          strokeLinecap="round"
-          stroke="url(#ring-grad)"
-          strokeDasharray={C}
-          strokeDashoffset={offset}
-          className="transition-[stroke-dashoffset] duration-600 ease-[cubic-bezier(.2,.8,.2,1)]"
-        />
       </svg>
+      <FlowArc state={state} fraction={frac} size={SIZE} />
 
       <span
         className={cn(

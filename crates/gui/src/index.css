@@ -11,7 +11,6 @@
     --color-faint: var(--faint);
     --color-ok: var(--ok);
     --color-brand: var(--brand);
-    --color-brand-2: var(--brand-2);
     --color-brand-soft: var(--brand-soft);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
@@ -78,7 +77,12 @@
     --faint: #94a3b8;
     --ok: #059669;
     --brand: #0891b2;
-    --brand-2: #7c3aed;
+    /* Speed ring "aurora" loop: sky → cyan → teal → emerald, flowing along the arc */
+    --flow-1: #0284c7;
+    --flow-2: #0891b2;
+    --flow-3: #0d9488;
+    --flow-4: #059669;
+    --flow-glow: rgb(8 145 178 / 0.25);
     --brand-soft: rgb(8 145 178 / 0.1);
     --ring-track: rgb(15 23 42 / 0.07);
     --ring-face: radial-gradient(circle at 50% 35%, #ffffff 0%, #eef3fa 70%);
@@ -109,7 +113,11 @@
     --faint: #5b6b82;
     --ok: #34d399;
     --brand: #22d3ee;
-    --brand-2: #a78bfa;
+    --flow-1: #38bdf8;
+    --flow-2: #22d3ee;
+    --flow-3: #2dd4bf;
+    --flow-4: #34d399;
+    --flow-glow: rgb(34 211 238 / 0.5);
     --brand-soft: rgb(34 211 238 / 0.1);
     --ring-track: rgb(148 163 184 / 0.1);
     --ring-face: radial-gradient(circle at 50% 30%, #182132 0%, #0b1019 72%);
@@ -145,11 +153,5 @@
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
-  }
-}
-
-@keyframes ring-spin {
-  to {
-    transform: rotate(360deg);
   }
 }
