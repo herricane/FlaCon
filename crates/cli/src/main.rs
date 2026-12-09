@@ -193,7 +193,7 @@ async fn dispatch(cli: Cli) -> Result<()> {
             if let Some(listen) = args.listen {
                 config.listen = listen;
             }
-            run::run(config, NET.get().cloned()).await
+            run::run(config, NET.get().cloned().unwrap_or_default()).await
         }
         Command::Probe(args) => {
             args.platform.apply(&mut config);

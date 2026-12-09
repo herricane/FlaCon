@@ -5,6 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, SocketAddr};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
@@ -46,6 +47,8 @@ pub struct Engine {
     reprobe: Notify,
     pub stats: Stats,
     domain_log: Option<DomainLog>,
+    /// Set once the first probe round has finished for every group.
+    probed: AtomicBool,
 }
 
 #[derive(Debug, Default)]
@@ -118,6 +121,7 @@ impl Engine {
             reprobe: Notify::new(),
             stats: Stats::default(),
             domain_log,
+            probed: AtomicBool::new(false),
         }))
     }
 
@@ -296,6 +300,12 @@ impl Engine {
                 tracing::error!("probe task panicked: {e}");
             }
         }
+        self.probed.store(true, Ordering::Release);
+    }
+
+    /// Whether the first probe round has finished (until then, accelerated domains use system DNS).
+    pub fn probed(&self) -> bool {
+        self.probed.load(Ordering::Acquire)
     }
 
     /// Probes one group and updates its selection under the hysteresis rule.

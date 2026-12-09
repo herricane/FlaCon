@@ -15,8 +15,8 @@
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::{OnceLock, RwLock};
 
 use tokio::net::{TcpSocket, TcpStream};
 
@@ -31,7 +31,7 @@ pub struct Iface {
 }
 
 /// What [`detect`] found.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct NetEnv {
     /// The physical LAN interface (where consoles reach this machine).
     pub lan: Option<Iface>,
@@ -101,7 +101,28 @@ pub fn detect(cfg: &NetworkConfig) -> NetEnv {
     }
 }
 
-static BYPASS: OnceLock<Iface> = OnceLock::new();
+/// The address consoles should use as their proxy server: the detected physical LAN interface,
+/// or else the source address of the default route.
+pub fn console_ip(env: &NetEnv) -> Option<IpAddr> {
+    env.lan
+        .as_ref()
+        .map(|l| IpAddr::V4(l.ip))
+        .or_else(default_route_ip)
+}
+
+/// Source address of the default route: "connect" a UDP socket to a public address (nothing is
+/// sent) and read the local address. Under TUN this is the virtual interface, so prefer
+/// [`NetEnv::lan`].
+pub fn default_route_ip() -> Option<IpAddr> {
+    let sock = UdpSocket::bind("0.0.0.0:0").ok()?;
+    sock.connect("223.5.5.5:53").ok()?;
+    let ip = sock.local_addr().ok()?.ip();
+    (!ip.is_unspecified()).then_some(ip)
+}
+
+/// Interface CDN connections are bound to. Replaced on every [`install`], so an embedder (the GUI)
+/// can re-detect the network each time acceleration starts.
+static BYPASS: RwLock<Option<Iface>> = RwLock::new(None);
 
 /// Prepares an outbound socket before it connects (e.g. binds it to a network).
 pub type SocketHook = Box<dyn Fn(&socket2::Socket) -> io::Result<()> + Send + Sync>;
@@ -118,16 +139,14 @@ pub fn install_socket_hook(hook: SocketHook) {
     let _ = HOOK.set(hook);
 }
 
-/// Makes [`connect`] bind to `env.bypass` from now on. Only the first call has an effect.
+/// Makes [`connect`] bind to `env.bypass` from now on (or stop binding, if it is None).
 pub fn install(env: &NetEnv) {
-    if let Some(iface) = &env.bypass {
-        let _ = BYPASS.set(iface.clone());
-    }
+    *BYPASS.write().unwrap_or_else(|e| e.into_inner()) = env.bypass.clone();
 }
 
 /// The interface CDN connections are bound to, if bypassing TUN.
-pub fn bypass() -> Option<&'static Iface> {
-    BYPASS.get()
+pub fn bypass() -> Option<Iface> {
+    BYPASS.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// Connects to a CDN node (or a DoH resolver), bypassing TUN when [`install`]ed. If binding
@@ -139,7 +158,7 @@ pub async fn connect(addr: SocketAddr) -> io::Result<TcpStream> {
     let Some(iface) = bypass() else {
         return TcpStream::connect(addr).await;
     };
-    match bound_socket(addr, iface) {
+    match bound_socket(addr, &iface) {
         Ok(socket) => socket.connect(addr).await,
         Err(e) => {
             static WARNED: AtomicBool = AtomicBool::new(false);

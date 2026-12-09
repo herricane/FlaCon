@@ -17,6 +17,7 @@ pub mod prober;
 pub mod proxy;
 pub mod seeds;
 pub mod selector;
+pub mod session;
 pub mod stats;
 pub mod tls;
 pub mod upstream;

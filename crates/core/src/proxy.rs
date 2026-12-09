@@ -14,6 +14,7 @@ use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
 
 use crate::engine::Engine;
 use crate::http1::{self, BodyLen, BufIo, Head};
@@ -39,9 +40,15 @@ const BUF_SIZE: usize = 16 * 1024;
 pub const STATUS_PATH: &str = "/flacon/status";
 
 /// Accepts connections on a bound listener forever. Only LAN / loopback clients are accepted.
+///
+/// Connection tasks belong to this future: dropping or aborting it closes the listener and every
+/// open connection, which is how a [`Session`](crate::session::Session) stops.
 pub async fn serve(engine: Arc<Engine>, listener: TcpListener) -> Result<()> {
     let limit = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+    let mut conns = JoinSet::new();
     loop {
+        // Reap finished connections so the set doesn't grow
+        while conns.try_join_next().is_some() {}
         let permit = limit.clone().acquire_owned().await?;
         let (stream, peer) = match listener.accept().await {
             Ok(x) => x,
@@ -58,7 +65,7 @@ pub async fn serve(engine: Arc<Engine>, listener: TcpListener) -> Result<()> {
         }
         stream.set_nodelay(true).ok();
         let engine = engine.clone();
-        tokio::spawn(async move {
+        conns.spawn(async move {
             if let Err(e) = handle(&engine, stream, peer).await {
                 tracing::debug!(%peer, "connection ended: {e:#}");
             }

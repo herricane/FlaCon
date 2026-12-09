@@ -22,6 +22,11 @@ impl DomainLog {
     pub fn open(path: &Path) -> Result<Self> {
         // Make the path absolute so the startup banner tells the user exactly where the file is
         let path = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
+        // The default log lives in the config directory, which doesn't exist on a fresh machine
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)
+                .with_context(|| format!("cannot create directory {}", dir.display()))?;
+        }
         let file = OpenOptions::new()
             .create(true)
             .append(true)
@@ -106,5 +111,15 @@ mod tests {
         assert!(lines[0].ends_with("\ta.com\tg"));
         assert!(lines[1].ends_with("\tb.com\t-"));
         std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn creates_missing_directory() {
+        let dir = std::env::temp_dir().join(format!("flacon-fresh-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("nested").join("flacon-domains.log");
+        DomainLog::open(&path).unwrap().record("a.com", None);
+        assert!(path.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

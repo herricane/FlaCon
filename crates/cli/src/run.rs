@@ -1,46 +1,48 @@
 //! `flacon run`: start the proxy, probe and select nodes in the background, report throughput periodically.
 
-use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
 use flacon_core::config::Config;
 use flacon_core::engine::Engine;
 use flacon_core::netenv::NetEnv;
-use flacon_core::proxy;
-use tokio::net::TcpListener;
+use flacon_core::session::{ListenError, Session};
 
 use crate::fmt;
 
 /// Throughput report interval.
 const REPORT_EVERY: Duration = Duration::from_secs(5);
 
-pub async fn run(config: Config, net: Option<NetEnv>) -> Result<()> {
-    let engine = Engine::new(config)?;
-    let listen = engine.config().listen;
-    let listener = TcpListener::bind(listen)
-        .await
-        .with_context(|| {
-            let next = listen.port().wrapping_add(1).max(1);
-            format!(
-                "cannot listen on {listen}; the port may be in use.\n  Use another port for this run: flacon run --port {next}\n  Change it permanently:         flacon config set port {next}"
-            )
-        })?;
-    let addr = listener.local_addr()?;
-    print_banner(&engine, addr, net.as_ref());
-
-    tokio::spawn(proxy::serve(engine.clone(), listener));
+pub async fn run(config: Config, net: NetEnv) -> Result<()> {
+    let session = Session::start(config, net).await.map_err(|e| {
+        match e.downcast_ref::<ListenError>() {
+            Some(l) => {
+                let next = l.listen.port().wrapping_add(1).max(1);
+                anyhow!(
+                    "cannot listen on {}; the port may be in use.\n  Use another port for this run: flacon run --port {next}\n  Change it permanently:         flacon config set port {next}",
+                    l.listen
+                )
+            }
+            None => e,
+        }
+    })?;
+    print_banner(
+        session.engine(),
+        session.local_addr(),
+        session.console_addr(),
+    );
     tracing::info!("Probing nodes (accelerated domains use system DNS until this finishes)…");
-    // Scheduler: probe → discovery → periodic re-probe / early re-probe on failure
-    tokio::spawn(engine.clone().run());
-    tokio::spawn(report(engine.clone()));
+    let reporter = tokio::spawn(report(session.engine().clone()));
 
-    tokio::signal::ctrl_c()
+    let stopped = tokio::signal::ctrl_c()
         .await
-        .context("cannot listen for Ctrl-C")?;
-    print_summary(&engine);
-    Ok(())
+        .context("cannot listen for Ctrl-C");
+    reporter.abort();
+    print_summary(session.engine());
+    session.stop().await;
+    stopped
 }
 
 /// A note about proxy software in TUN mode, if detected.
@@ -57,16 +59,11 @@ pub fn describe_net(net: &NetEnv) -> Option<String> {
     })
 }
 
-fn print_banner(engine: &Engine, addr: SocketAddr, net: Option<&NetEnv>) {
-    let host = if addr.ip().is_unspecified() {
-        // Under TUN the routing table points at the virtual interface, so use the detected LAN one
-        net.and_then(|n| n.lan.as_ref())
-            .map(|l| IpAddr::V4(l.ip))
-            .or_else(lan_ip)
-            .map_or_else(|| "<this machine's LAN IP>".to_owned(), |ip| ip.to_string())
-    } else {
-        addr.ip().to_string()
-    };
+fn print_banner(engine: &Engine, addr: SocketAddr, console: Option<SocketAddr>) {
+    let host = console.map_or_else(
+        || "<this machine's LAN IP>".to_owned(),
+        |a| a.ip().to_string(),
+    );
     let groups: Vec<_> = engine.groups().iter().map(|g| g.id.as_str()).collect();
     eprintln!(
         "FlaCon {} started, listening on {addr}",
@@ -88,14 +85,6 @@ fn print_banner(engine: &Engine, addr: SocketAddr, net: Option<&NetEnv>) {
         "Note: the console loses internet access once FlaCon stops; turn its proxy setting off again. Press Ctrl-C to stop."
     );
     eprintln!();
-}
-
-/// This machine's LAN IP: "connect" a UDP socket to a public address (nothing is sent) and read the local address.
-fn lan_ip() -> Option<IpAddr> {
-    let sock = UdpSocket::bind("0.0.0.0:0").ok()?;
-    sock.connect("223.5.5.5:53").ok()?;
-    let ip = sock.local_addr().ok()?.ip();
-    (!ip.is_unspecified()).then_some(ip)
 }
 
 /// Report throughput periodically; stay quiet when idle.
