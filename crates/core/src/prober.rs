@@ -289,10 +289,11 @@ mod tests {
             l.local_addr().unwrap().port()
         };
         let ip: IpAddr = "127.0.0.1".parse().unwrap();
-        let err = probe_once(&http_target(port), ip, ms(1000))
+        // Windows 对被拒绝的连接会重试约 2 秒，所以给足超时，让它以"连接失败"结束
+        let err = probe_once(&http_target(port), ip, ms(5000))
             .await
             .unwrap_err();
-        assert!(format!("{err:#}").contains("TCP 连接失败"));
+        assert!(format!("{err:#}").contains("TCP 连接失败"), "{err:#}");
 
         // 接受连接但从不响应 → 超时
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

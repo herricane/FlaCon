@@ -158,14 +158,20 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("flacon-cfg-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("flacon.toml");
+        // 绝对路径要按平台构造（Windows 上 "/abs" 不算绝对路径）；TOML 单引号字符串不转义反斜杠
+        let abs = std::env::temp_dir().join("elsewhere").join("domains.log");
+        assert!(abs.is_absolute());
         std::fs::write(
             &path,
-            "seeds = \"my-seeds.json\"\ndomain_log = \"/abs/domains.log\"\n",
+            format!(
+                "seeds = \"my-seeds.json\"\ndomain_log = '{}'\n",
+                abs.display()
+            ),
         )
         .unwrap();
         let cfg = Config::load(Some(&path)).unwrap();
         assert_eq!(cfg.seeds.unwrap(), dir.join("my-seeds.json"));
-        assert_eq!(cfg.domain_log.unwrap(), PathBuf::from("/abs/domains.log"));
+        assert_eq!(cfg.domain_log.unwrap(), abs);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

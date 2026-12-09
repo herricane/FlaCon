@@ -146,7 +146,7 @@ async fn unmatched_domain_goes_direct() {
     let up = echo_upstream().await;
     let s = setup("direct").await;
     let mut c = TcpStream::connect(s.proxy).await.unwrap();
-    c.write_all(format!("CONNECT localhost:{} HTTP/1.1\r\n\r\n", up.port()).as_bytes())
+    c.write_all(format!("CONNECT 127.0.0.1:{} HTTP/1.1\r\n\r\n", up.port()).as_bytes())
         .await
         .unwrap();
     read_until(&mut c, b"\r\n\r\n").await;
