@@ -137,6 +137,22 @@ async fn main() -> Result<()> {
     init_tracing(cli.verbose);
     tracing::debug!(version = flacon_core::VERSION, "flacon starting");
 
+    // No subcommand usually means the program was double-clicked: on error, keep the window
+    // open so the message can be read instead of the console closing immediately
+    let double_clicked = cli.command.is_none();
+    let result = dispatch(cli).await;
+    if let Err(e) = &result
+        && double_clicked
+    {
+        eprintln!("Error: {e:?}");
+        eprintln!("\nPress Enter to exit…");
+        let _ = std::io::stdin().read_line(&mut String::new());
+        std::process::exit(1);
+    }
+    result
+}
+
+async fn dispatch(cli: Cli) -> Result<()> {
     // An explicitly given config file must exist; a missing file at the default location means defaults
     let explicit = cli.config.is_some();
     let config_path = cli.config.unwrap_or_else(Config::default_path);

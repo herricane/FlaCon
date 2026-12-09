@@ -3,9 +3,11 @@ resolver = "3"
 members = ["crates/core", "crates/cli"]
 
 [workspace.package]
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 edition = "2024"
 rust-version = "1.85"
+license = "MIT"
+repository = "https://github.com/herricane/FlaCon"
 publish = false
 
 [workspace.dependencies]

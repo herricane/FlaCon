@@ -6,7 +6,8 @@
 
 - **只选路**：不解密、不篡改、不缓存。HTTPS 流量原样转发，证书仍由主机自己校验。
 - **纯本地**：没有自建服务器，不上传任何数据。
-- **当前支持**：Nintendo Switch（阶段 1）。PS4/PS5 在计划中，见 [docs/PLAN.md](docs/PLAN.md)。
+- **当前支持**：Nintendo Switch。PS4/PS5 在计划中，见 [docs/PLAN.md](docs/PLAN.md)。
+- **目前是命令行程序**：在终端窗口里运行。带图形界面的桌面版在计划中。
 
 > ⚠️ **FlaCon 停止后主机会断网。** 不用时请把主机的代理服务器设置改回"不使用"。
 
@@ -32,13 +33,11 @@
 
 ### 2. 启动
 
-**Windows**：双击 `flacon.exe`，会打开一个命令行窗口，使用期间不要关闭。
+**Windows**：双击 `flacon.exe`，会打开一个命令行窗口显示运行状态，使用期间不要关闭。
 
-**macOS / Linux**：在解压出的文件夹里打开终端，运行：
+**macOS**：在访达里双击 `flacon`，会在"终端"窗口里运行。
 
-```bash
-./flacon
-```
+**Linux**：在解压出的文件夹里打开终端，运行 `./flacon`。
 
 > macOS 会拦截从网上下载、未经苹果公证的程序（提示"无法打开，因为无法验证开发者"）。在该文件夹里运行一次 `xattr -d com.apple.quarantine flacon` 再启动即可；或者在第一次被拦截后，到 系统设置 → 隐私与安全性 里点"仍要打开"。
 
@@ -121,6 +120,15 @@ Domains (by traffic):
 3. `flacon status` 的输出。
 
 ---
+
+## 使用命令行
+
+日常使用双击就够了。要修改设置（比如端口）或使用下面的其它命令，需要在 `flacon` 所在的文件夹里打开终端：
+
+- **Windows**：在文件资源管理器里打开该文件夹，在地址栏输入 `cmd` 回车，然后输入 `flacon config show`、`flacon status` 等命令。（PowerShell 里要写成 `.\flacon`。）
+- **macOS**：打开"终端"，输入 `cd `（后面带一个空格），把文件夹拖进终端窗口，回车。然后输入 `./flacon config show`、`./flacon status` 等命令。
+
+本文的命令都写成 `flacon …`；macOS 和 Linux 上在该文件夹里要写成 `./flacon …`。设置保存在用户配置目录里，不在程序文件夹里，所以下载新版本后设置仍然保留。
 
 ## 命令
 
@@ -211,3 +219,7 @@ cargo fmt --all                                         # 格式化
 ```
 
 代码结构和开发计划见 [docs/PLAN.md](docs/PLAN.md)。
+
+## 许可证
+
+[MIT](LICENSE)

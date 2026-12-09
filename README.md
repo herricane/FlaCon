@@ -7,6 +7,7 @@ A game console download accelerator that runs entirely on your own machine. It p
 - **Routing only**: no decryption, no tampering, no caching. HTTPS traffic is passed through untouched, and the console still verifies the certificates itself.
 - **Fully local**: no servers of our own, no data uploaded anywhere.
 - **Currently supported**: Nintendo Switch. PS4/PS5 support is planned, see [docs/PLAN.md](docs/PLAN.md).
+- **Command-line program for now**: it runs in a terminal window. A desktop app with a graphical interface is planned.
 
 > ⚠️ **The console loses internet access when FlaCon stops.** When you're not using it, set the console's proxy setting back to "Off".
 
@@ -32,13 +33,11 @@ It's a single program with no installer and nothing else to install. To build fr
 
 ### 2. Start
 
-**Windows**: double-click `flacon.exe`. A console window opens; keep it open while you play.
+**Windows**: double-click `flacon.exe`. A console window opens and shows the status; keep it open while you play.
 
-**macOS / Linux**: open a terminal in the extracted folder and run:
+**macOS**: double-click `flacon` in Finder. It opens in a Terminal window.
 
-```bash
-./flacon
-```
+**Linux**: open a terminal in the extracted folder and run `./flacon`.
 
 > macOS blocks programs downloaded from the internet that aren't notarized by Apple ("cannot be opened because the developer cannot be verified"). Run `xattr -d com.apple.quarantine flacon` once in that folder, then start it again. Alternatively, after the first attempt, go to System Settings → Privacy & Security and click "Allow Anyway".
 
@@ -125,6 +124,15 @@ Domains (by traffic):
 3. The output of `flacon status`.
 
 ---
+
+## Using the command line
+
+Double-clicking covers everyday use. To change settings (such as the port) or run the other commands below, open a terminal in the folder that contains `flacon`:
+
+- **Windows**: open the folder in File Explorer, type `cmd` in the address bar and press Enter. Then run commands as `flacon config show`, `flacon status`, etc. (In PowerShell, write `.\flacon` instead of `flacon`.)
+- **macOS**: open Terminal, type `cd ` (with a space), drag the folder onto the Terminal window, and press Enter. Then run commands as `./flacon config show`, `./flacon status`, etc.
+
+The commands in this README are written as `flacon …`; on macOS and Linux, use `./flacon …` from that folder. Settings are saved in your user config directory, not in the program folder, so they survive when you download a newer version.
 
 ## Commands
 
@@ -214,4 +222,8 @@ cargo clippy --workspace --all-targets -- -D warnings   # lints
 cargo fmt --all                                         # formatting
 ```
 
-See [docs/PLAN.md](docs/PLAN.md) for the code structure and development plan.
+See [docs/PLAN.md](docs/PLAN.md) for the code structure and development plan (in Chinese).
+
+## License
+
+[MIT](LICENSE)

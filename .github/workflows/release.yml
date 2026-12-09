@@ -57,7 +57,7 @@ jobs:
             ext=""; [ "${{ matrix.os }}" = "windows-latest" ] && ext=".exe"
             cp "target/${{ matrix.target }}/release/flacon${ext}" dist/
           fi
-          cp README.md README.zh-CN.md flacon.example.toml dist/
+          cp LICENSE README.md README.zh-CN.md flacon.example.toml dist/
 
       - name: Smoke test
         shell: bash
