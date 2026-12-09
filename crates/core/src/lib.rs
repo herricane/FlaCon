@@ -9,6 +9,7 @@ pub mod discovery;
 pub mod doh;
 pub mod domain_log;
 pub mod engine;
+pub mod http1;
 pub mod matcher;
 pub mod net;
 pub mod prober;

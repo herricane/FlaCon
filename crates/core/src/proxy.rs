@@ -6,16 +6,17 @@
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Semaphore;
 
 use crate::engine::Engine;
+use crate::http1::{self, BodyLen, BufIo, Head};
 use crate::net::is_public;
 use crate::stats::{RouteKind, Stats};
 use crate::upstream;
@@ -24,6 +25,8 @@ use crate::upstream;
 const MAX_HEAD: usize = 64 * 1024;
 /// Timeout for reading the request head.
 const HEAD_TIMEOUT: Duration = Duration::from_secs(15);
+/// How long an idle client connection is kept open between requests (keep-alive).
+const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(120);
 /// Timeout for connecting to an upstream (per IP).
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// Close a tunnel when neither direction has carried data for this long.
@@ -64,38 +67,75 @@ pub async fn serve(engine: Arc<Engine>, listener: TcpListener) -> Result<()> {
     }
 }
 
-async fn handle(engine: &Engine, mut client: TcpStream, peer: SocketAddr) -> Result<()> {
-    let (head, leftover) = tokio::time::timeout(HEAD_TIMEOUT, read_head(&mut client))
-        .await
-        .map_err(|_| anyhow!("timed out reading the request head"))??;
-
-    let mut headers = [httparse::EMPTY_HEADER; 64];
-    let mut req = httparse::Request::new(&mut headers);
-    if let Err(e) = req.parse(&head) {
-        respond(
-            &mut client,
-            400,
-            "Bad Request",
-            &format!("malformed request: {e}\n"),
-        )
-        .await;
-        bail!("malformed request: {e}");
-    }
-    let (Some(method), Some(target)) = (req.method, req.path) else {
-        bail!("incomplete request");
+async fn handle(engine: &Engine, client: TcpStream, peer: SocketAddr) -> Result<()> {
+    let (r, w) = client.into_split();
+    let mut c = Client {
+        r: BufIo::new(r, BUF_SIZE, IDLE_TIMEOUT),
+        w,
     };
+    // Plain-HTTP upstream kept open across requests on this client connection (keep-alive)
+    let mut up: Option<Upstream<'_>> = None;
+    let mut counted = None; // connection counter guard, taken on the first proxied request
+    let mut first = true;
+    let result = loop {
+        let wait = if first {
+            HEAD_TIMEOUT
+        } else {
+            KEEPALIVE_TIMEOUT
+        };
+        let head = match tokio::time::timeout(wait, c.r.read_head(MAX_HEAD)).await {
+            Ok(Ok(Head::Complete(h))) => h,
+            Ok(Ok(Head::Eof)) => break Ok(()),
+            Ok(Err(e)) => break Err(e),
+            Err(_) if first => break Err(anyhow!("timed out reading the request head")),
+            Err(_) => break Ok(()), // idle keep-alive connection
+        };
+        first = false;
 
-    if target.starts_with('/') && !method.eq_ignore_ascii_case("CONNECT") {
-        // Requests addressed to the proxy itself (status endpoint etc.) are not counted
-        return local(engine, client, peer, method, target).await;
+        let mut headers = [httparse::EMPTY_HEADER; 64];
+        let mut req = httparse::Request::new(&mut headers);
+        if let Err(e) = req.parse(&head) {
+            let msg = format!("malformed request: {e}\n");
+            respond(&mut c.w, 400, "Bad Request", &msg).await;
+            break Err(anyhow!("malformed request: {e}"));
+        }
+        let (Some(method), Some(target)) = (req.method, req.path) else {
+            break Err(anyhow!("incomplete request"));
+        };
+        let connect = method.eq_ignore_ascii_case("CONNECT");
+
+        if target.starts_with('/') && !connect {
+            // Requests addressed to the proxy itself (status endpoint etc.) are not counted
+            let client = c.reunite()?;
+            break local(engine, client, peer, method, target).await;
+        }
+        counted.get_or_insert_with(|| engine.stats.connection());
+        if connect {
+            if let Some(u) = up.take() {
+                u.finish(engine);
+            }
+            let (host, port) = match split_host_port(target, 443) {
+                Ok(x) => x,
+                Err(e) => break Err(e),
+            };
+            let leftover = c.r.take_buffered();
+            let client = c.reunite()?;
+            break tunnel(engine, client, peer, &host, port, &leftover).await;
+        }
+        match forward(engine, &mut c, &mut up, peer, &req).await {
+            Ok(Next::KeepAlive) => {}
+            Ok(Next::Close) => break Ok(()),
+            Ok(Next::Upgrade) => match up.take() {
+                Some(u) => break upgrade(engine, c, u).await,
+                None => break Err(anyhow!("upgrade without an upstream")),
+            },
+            Err(e) => break Err(e),
+        }
+    };
+    if let Some(u) = up.take() {
+        u.finish(engine);
     }
-    let _conn = engine.stats.connection();
-    if method.eq_ignore_ascii_case("CONNECT") {
-        let (host, port) = split_host_port(target, 443)?;
-        tunnel(engine, client, peer, &host, port, &leftover).await
-    } else {
-        forward(engine, client, peer, &req, &leftover).await
-    }
+    result
 }
 
 /// CONNECT tunnel.
@@ -125,24 +165,117 @@ async fn tunnel(
         engine.stats.add_up(first);
     }
     let p = pump(client, up, &engine.stats).await;
-    finish(engine, host, group, node, first + p.up, &p);
+    finish(
+        engine,
+        host,
+        group,
+        node,
+        first + p.up,
+        p.down,
+        p.down_active,
+    );
     Ok(())
 }
 
-/// Absolute-URI forwarding for plain HTTP. Each client connection forwards a single request
-/// (the upstream is sent `Connection: close`).
-async fn forward(
-    engine: &Engine,
-    mut client: TcpStream,
+/// The client side of a proxied connection.
+struct Client {
+    r: BufIo<OwnedReadHalf>,
+    w: OwnedWriteHalf,
+}
+
+impl Client {
+    /// Turns the halves back into a stream. Buffered bytes are dropped; take them first if needed.
+    fn reunite(self) -> Result<TcpStream> {
+        Ok(self.r.into_inner().reunite(self.w)?)
+    }
+}
+
+/// A plain-HTTP upstream connection, reused across requests to the same host:port.
+struct Upstream<'e> {
+    host: String,
+    port: u16,
+    group: Option<&'e str>,
+    /// The selected node in use; None on fallback or direct.
+    node: Option<IpAddr>,
+    r: BufIo<OwnedReadHalf>,
+    w: OwnedWriteHalf,
+    up: u64,
+    down: u64,
+    /// Sum of the time spent receiving responses (for the real download rate).
+    down_active: Duration,
+}
+
+impl<'e> Upstream<'e> {
+    async fn open(engine: &'e Engine, host: &str, port: u16, peer: SocketAddr) -> Result<Self> {
+        let (group, preferred) = engine.route(host);
+        engine.saw_domain(host, group);
+        let (stream, node) = open_upstream(engine, host, port, group, &preferred, peer).await?;
+        let (r, w) = stream.into_split();
+        Ok(Self {
+            host: host.to_owned(),
+            port,
+            group,
+            node,
+            r: BufIo::new(r, BUF_SIZE, IDLE_TIMEOUT),
+            w,
+            up: 0,
+            down: 0,
+            down_active: Duration::ZERO,
+        })
+    }
+
+    fn finish(self, engine: &Engine) {
+        finish(
+            engine,
+            &self.host,
+            self.group,
+            self.node,
+            self.up,
+            self.down,
+            self.down_active,
+        );
+    }
+}
+
+/// What the client connection does after a plain-HTTP exchange.
+#[derive(Debug, PartialEq, Eq)]
+enum Next {
+    KeepAlive,
+    Close,
+    /// The upstream switched protocols (101): relay raw bytes from now on.
+    Upgrade,
+}
+
+/// Result of one request/response exchange.
+struct Outcome {
+    next: Next,
+    keep_upstream: bool,
+}
+
+/// A failed exchange, with what had already happened.
+struct Failure {
+    err: anyhow::Error,
+    /// Some bytes of the response were received from the upstream.
+    got_response: bool,
+    /// Some bytes were written to the client (so an error response can't be sent).
+    wrote_client: bool,
+}
+
+/// Absolute-URI forwarding for plain HTTP, one request at a time. The upstream connection is kept
+/// for the next request to the same host:port; a reused connection that turns out to have been
+/// closed by the server is replaced once, if the request can be replayed (no body).
+async fn forward<'e>(
+    engine: &'e Engine,
+    c: &mut Client,
+    slot: &mut Option<Upstream<'e>>,
     peer: SocketAddr,
     req: &httparse::Request<'_, '_>,
-    leftover: &[u8],
-) -> Result<()> {
+) -> Result<Next> {
     let method = req.method.unwrap_or("GET");
     let target = req.path.unwrap_or("");
     let Some((host, port, path)) = parse_http_uri(target) else {
         respond(
-            &mut client,
+            &mut c.w,
             400,
             "Bad Request",
             "only absolute http:// URIs are supported; use CONNECT for HTTPS\n",
@@ -150,26 +283,232 @@ async fn forward(
         .await;
         bail!("unsupported request target {target:?}");
     };
-    let (group, preferred) = engine.route(&host);
-    engine.saw_domain(&host, group);
-    let (mut up, node) = match open_upstream(engine, &host, port, group, &preferred, peer).await {
-        Ok(up) => up,
+    let body = match http1::request_body(req.headers) {
+        Ok(b) => b,
         Err(e) => {
-            respond(&mut client, 502, "Bad Gateway", &format!("{e:#}\n")).await;
+            respond(&mut c.w, 400, "Bad Request", &format!("{e:#}\n")).await;
             return Err(e);
         }
     };
+    let client_close = wants_close(req);
+    let head = rewrite_head(method, path, req, &host, port, client_close);
 
-    let head = rewrite_head(method, path, req, &host, port);
-    up.write_all(&head).await?;
-    if !leftover.is_empty() {
-        up.write_all(leftover).await?;
+    if slot
+        .as_ref()
+        .is_some_and(|u| u.host != host || u.port != port)
+        && let Some(old) = slot.take()
+    {
+        old.finish(engine);
     }
-    let first = (head.len() + leftover.len()) as u64;
-    engine.stats.add_up(first);
-    let p = pump(client, up, &engine.stats).await;
-    finish(engine, &host, group, node, first + p.up, &p);
+    let mut reused = slot.is_some();
+    loop {
+        if slot.is_none() {
+            match Upstream::open(engine, &host, port, peer).await {
+                Ok(u) => *slot = Some(u),
+                Err(e) => {
+                    respond(&mut c.w, 502, "Bad Gateway", &format!("{e:#}\n")).await;
+                    return Err(e);
+                }
+            }
+        }
+        let Some(u) = slot.as_mut() else {
+            unreachable!("upstream was just opened");
+        };
+        match exchange(&engine.stats, c, u, method, &head, body, client_close).await {
+            Ok(out) => {
+                if !out.keep_upstream
+                    && out.next != Next::Upgrade
+                    && let Some(old) = slot.take()
+                {
+                    old.finish(engine);
+                }
+                return Ok(out.next);
+            }
+            Err(f) => {
+                if let Some(old) = slot.take() {
+                    old.finish(engine);
+                }
+                if reused && !f.got_response && body == BodyLen::None {
+                    tracing::debug!(%host, "kept-alive upstream was closed, reconnecting: {:#}", f.err);
+                    reused = false;
+                    continue;
+                }
+                if !f.wrote_client {
+                    respond(&mut c.w, 502, "Bad Gateway", &format!("{:#}\n", f.err)).await;
+                }
+                return Err(f.err);
+            }
+        }
+    }
+}
+
+/// Sends one request (head + body) upstream and relays the response back to the client.
+async fn exchange(
+    stats: &Stats,
+    c: &mut Client,
+    u: &mut Upstream<'_>,
+    method: &str,
+    head: &[u8],
+    body: BodyLen,
+    client_close: bool,
+) -> std::result::Result<Outcome, Failure> {
+    let got_response = AtomicBool::new(false);
+    let wrote_client = AtomicBool::new(false);
+    let fail = |err: anyhow::Error| Failure {
+        err,
+        got_response: got_response.load(Relaxed),
+        wrote_client: wrote_client.load(Relaxed),
+    };
+    let Client { r: cr, w: cw } = c;
+    let Upstream {
+        r: ur,
+        w: uw,
+        up: up_bytes,
+        down: down_bytes,
+        down_active,
+        ..
+    } = u;
+
+    let up_count = AtomicU64::new(0);
+    let count_up = |n: usize| {
+        up_count.fetch_add(n as u64, Relaxed);
+        stats.add_up(n as u64);
+    };
+    let send = async {
+        uw.write_all(head)
+            .await
+            .context("failed to send the request upstream")?;
+        count_up(head.len());
+        cr.copy_body(uw, body, count_up).await
+    };
+    let down_count = AtomicU64::new(0);
+    let count_down = |n: usize| {
+        down_count.fetch_add(n as u64, Relaxed);
+        stats.add_down(n as u64);
+    };
+    // Reads the final response head, relaying interim (1xx) responses to the client
+    let recv = async {
+        loop {
+            let head = match ur.read_head(MAX_HEAD).await? {
+                Head::Complete(h) => h,
+                Head::Eof => bail!("upstream closed the connection without a response"),
+            };
+            got_response.store(true, Relaxed);
+            let code = {
+                let mut headers = [httparse::EMPTY_HEADER; 128];
+                let mut resp = httparse::Response::new(&mut headers);
+                resp.parse(&head).context("malformed upstream response")?;
+                resp.code.context("incomplete upstream response")?
+            };
+            if (100..200).contains(&code) && code != 101 {
+                cw.write_all(&head)
+                    .await
+                    .context("failed to write to client")?;
+                wrote_client.store(true, Relaxed);
+                count_down(head.len());
+                continue;
+            }
+            return Ok::<_, anyhow::Error>(head);
+        }
+    };
+    let (_, resp_head) = tokio::try_join!(send, recv).map_err(fail)?;
+    let started = Instant::now();
+
+    let mut headers = [httparse::EMPTY_HEADER; 128];
+    let mut resp = httparse::Response::new(&mut headers);
+    resp.parse(&resp_head)
+        .map_err(|e| fail(anyhow!("malformed upstream response: {e}")))?;
+    let code = resp.code.unwrap_or(0);
+    let outcome = if code == 101 {
+        cw.write_all(&resp_head)
+            .await
+            .map_err(|e| fail(anyhow!("failed to write to client: {e}")))?;
+        wrote_client.store(true, Relaxed);
+        count_down(resp_head.len());
+        Outcome {
+            next: Next::Upgrade,
+            keep_upstream: true,
+        }
+    } else {
+        let framing = http1::response_body(method, code, resp.headers).map_err(fail)?;
+        let server_close = framing == BodyLen::UntilClose
+            || http1::has_token(resp.headers, "connection", "close")
+            || (resp.version == Some(0)
+                && !http1::has_token(resp.headers, "connection", "keep-alive"));
+        let keep_client = !client_close && framing != BodyLen::UntilClose;
+        let out_head =
+            rewrite_response_head(code, resp.reason.unwrap_or(""), resp.headers, keep_client);
+        cw.write_all(&out_head)
+            .await
+            .map_err(|e| fail(anyhow!("failed to write to client: {e}")))?;
+        wrote_client.store(true, Relaxed);
+        count_down(out_head.len());
+        ur.copy_body(cw, framing, count_down).await.map_err(fail)?;
+        Outcome {
+            next: if keep_client {
+                Next::KeepAlive
+            } else {
+                Next::Close
+            },
+            keep_upstream: !server_close && !client_close,
+        }
+    };
+    *up_bytes += up_count.load(Relaxed);
+    *down_bytes += down_count.load(Relaxed);
+    *down_active += started.elapsed();
+    Ok(outcome)
+}
+
+/// After a 101 response: relay raw bytes in both directions until either side closes.
+async fn upgrade(engine: &Engine, mut c: Client, mut u: Upstream<'_>) -> Result<()> {
+    let to_up = c.r.take_buffered();
+    let to_client = u.r.take_buffered();
+    let Upstream {
+        host,
+        group,
+        node,
+        r,
+        w,
+        up,
+        down,
+        down_active,
+        ..
+    } = u;
+    let mut client = c.reunite()?;
+    let mut upstream = r.into_inner().reunite(w)?;
+    if !to_client.is_empty() {
+        client.write_all(&to_client).await?;
+        engine.stats.add_down(to_client.len() as u64);
+    }
+    if !to_up.is_empty() {
+        upstream.write_all(&to_up).await?;
+        engine.stats.add_up(to_up.len() as u64);
+    }
+    let p = pump(client, upstream, &engine.stats).await;
+    finish(
+        engine,
+        &host,
+        group,
+        node,
+        up + p.up + to_up.len() as u64,
+        down + p.down + to_client.len() as u64,
+        down_active + p.down_active,
+    );
     Ok(())
+}
+
+/// Whether the client asked to close the connection after this request.
+fn wants_close(req: &httparse::Request<'_, '_>) -> bool {
+    let h = &*req.headers;
+    if http1::has_token(h, "connection", "close")
+        || http1::has_token(h, "proxy-connection", "close")
+    {
+        return true;
+    }
+    // HTTP/1.0 closes by default unless keep-alive is requested
+    req.version == Some(0)
+        && !http1::has_token(h, "connection", "keep-alive")
+        && !http1::has_token(h, "proxy-connection", "keep-alive")
 }
 
 /// Connection finished: record per-domain and per-node stats.
@@ -179,11 +518,12 @@ fn finish(
     group: Option<&str>,
     node: Option<IpAddr>,
     up: u64,
-    p: &Pumped,
+    down: u64,
+    down_active: Duration,
 ) {
-    engine.stats.record_domain(host, group, up, p.down);
+    engine.stats.record_domain(host, group, up, down);
     if let (Some(g), Some(ip)) = (group, node) {
-        engine.stats.node_transfer(ip, g, p.down, p.down_active);
+        engine.stats.node_transfer(ip, g, down, down_active);
     }
 }
 
@@ -280,37 +620,6 @@ async fn open_upstream(
     }
 }
 
-/// Reads up to the end of the request head (`\r\n\r\n`). Returns (head, bytes already read past the head).
-async fn read_head(stream: &mut TcpStream) -> Result<(Vec<u8>, Vec<u8>)> {
-    let mut buf = Vec::with_capacity(1024);
-    let mut chunk = [0u8; 4096];
-    let mut scanned: usize = 0;
-    loop {
-        let n = stream
-            .read(&mut chunk)
-            .await
-            .context("failed to read request")?;
-        if n == 0 {
-            bail!("client closed the connection before the end of the request head");
-        }
-        buf.extend_from_slice(&chunk[..n]);
-        if let Some(pos) = find_head_end(&buf[scanned.saturating_sub(3)..]) {
-            let end = scanned.saturating_sub(3) + pos;
-            let rest = buf.split_off(end);
-            return Ok((buf, rest));
-        }
-        if buf.len() > MAX_HEAD {
-            bail!("request head too large");
-        }
-        scanned = buf.len();
-    }
-}
-
-/// Finds `\r\n\r\n` in `buf` and returns the position just after it.
-fn find_head_end(buf: &[u8]) -> Option<usize> {
-    buf.windows(4).position(|w| w == b"\r\n\r\n").map(|p| p + 4)
-}
-
 /// Parses `host:port` / `[v6]:port` / `host`.
 fn split_host_port(s: &str, default_port: u16) -> Result<(String, u16)> {
     let (host, port) = if let Some(rest) = s.strip_prefix('[') {
@@ -368,14 +677,17 @@ const HOP_BY_HOP: &[&str] = &[
 ];
 
 /// Rewrites the request head: origin-form request line, hop-by-hop headers removed, Host added if
-/// missing, and `Connection: close`.
+/// missing, and `Connection: close` when the client is closing (otherwise HTTP/1.1 keep-alive).
+/// A protocol upgrade request (e.g. WebSocket) keeps its `Upgrade` header.
 fn rewrite_head(
     method: &str,
     path: &str,
     req: &httparse::Request<'_, '_>,
     host: &str,
     port: u16,
+    close: bool,
 ) -> Vec<u8> {
+    let upgrade = http1::has_token(req.headers, "connection", "upgrade");
     let path = if path.starts_with('/') {
         path.to_owned()
     } else {
@@ -397,7 +709,8 @@ fn rewrite_head(
     let mut has_host = false;
     for h in req.headers.iter() {
         let name = h.name.to_ascii_lowercase();
-        if HOP_BY_HOP.contains(&name.as_str()) || listed.contains(&name) {
+        let keep_upgrade = upgrade && name == "upgrade";
+        if !keep_upgrade && (HOP_BY_HOP.contains(&name.as_str()) || listed.contains(&name)) {
             continue;
         }
         has_host |= name == "host";
@@ -414,12 +727,54 @@ fn rewrite_head(
         };
         out.extend_from_slice(format!("Host: {host_hdr}\r\n").as_bytes());
     }
-    out.extend_from_slice(b"Connection: close\r\n\r\n");
+    if upgrade {
+        out.extend_from_slice(b"Connection: Upgrade\r\n");
+    } else if close {
+        out.extend_from_slice(b"Connection: close\r\n");
+    }
+    out.extend_from_slice(b"\r\n");
+    out
+}
+
+/// Rewrites a response head for the client: HTTP/1.1 status line, hop-by-hop headers removed
+/// (body framing headers are kept, the body is relayed verbatim), and an explicit Connection header.
+fn rewrite_response_head(
+    code: u16,
+    reason: &str,
+    headers: &[httparse::Header<'_>],
+    keep_alive: bool,
+) -> Vec<u8> {
+    let listed: Vec<String> = headers
+        .iter()
+        .filter(|h| h.name.eq_ignore_ascii_case("connection"))
+        .flat_map(|h| {
+            String::from_utf8_lossy(h.value)
+                .split(',')
+                .map(|s| s.trim().to_ascii_lowercase())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let mut out = format!("HTTP/1.1 {code} {reason}\r\n").into_bytes();
+    for h in headers {
+        let name = h.name.to_ascii_lowercase();
+        if HOP_BY_HOP.contains(&name.as_str()) || listed.contains(&name) {
+            continue;
+        }
+        out.extend_from_slice(h.name.as_bytes());
+        out.extend_from_slice(b": ");
+        out.extend_from_slice(h.value);
+        out.extend_from_slice(b"\r\n");
+    }
+    out.extend_from_slice(if keep_alive {
+        b"Connection: keep-alive\r\n\r\n".as_slice()
+    } else {
+        b"Connection: close\r\n\r\n".as_slice()
+    });
     out
 }
 
 /// Sends a simple text response. Write errors are ignored (the client may be gone).
-async fn respond(client: &mut TcpStream, code: u16, reason: &str, body: &str) {
+async fn respond<W: AsyncWrite + Unpin>(client: &mut W, code: u16, reason: &str, body: &str) {
     let resp = format!(
         "HTTP/1.1 {code} {reason}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
@@ -536,26 +891,46 @@ mod tests {
         let mut headers = [httparse::EMPTY_HEADER; 16];
         let mut req = httparse::Request::new(&mut headers);
         req.parse(raw).unwrap();
-        let out = String::from_utf8(rewrite_head("GET", "/x", &req, "a.com", 8080)).unwrap();
+        let out = String::from_utf8(rewrite_head("GET", "/x", &req, "a.com", 8080, false)).unwrap();
         assert_eq!(
             out,
-            "GET /x HTTP/1.1\r\nHost: a.com:8080\r\nRange: bytes=0-99\r\nConnection: close\r\n\r\n"
+            "GET /x HTTP/1.1\r\nHost: a.com:8080\r\nRange: bytes=0-99\r\n\r\n"
         );
+        let out = String::from_utf8(rewrite_head("GET", "/x", &req, "a.com", 8080, true)).unwrap();
+        assert!(out.ends_with("Range: bytes=0-99\r\nConnection: close\r\n\r\n"));
 
         let raw = b"GET http://a.com/ HTTP/1.0\r\n\r\n";
         let mut headers = [httparse::EMPTY_HEADER; 4];
         let mut req = httparse::Request::new(&mut headers);
         req.parse(raw).unwrap();
-        let out = String::from_utf8(rewrite_head("GET", "/", &req, "a.com", 80)).unwrap();
+        let out = String::from_utf8(rewrite_head("GET", "/", &req, "a.com", 80, true)).unwrap();
         assert!(out.contains("Host: a.com\r\n"));
         // Paths like "?q" get a leading "/"
-        let out = String::from_utf8(rewrite_head("GET", "?q", &req, "a.com", 80)).unwrap();
+        let out = String::from_utf8(rewrite_head("GET", "?q", &req, "a.com", 80, true)).unwrap();
         assert!(out.starts_with("GET /?q HTTP/1.1\r\n"));
     }
 
     #[test]
-    fn head_end() {
-        assert_eq!(find_head_end(b"GET / HTTP/1.1\r\n\r\nbody"), Some(18));
-        assert_eq!(find_head_end(b"GET / HTTP/1.1\r\n"), None);
+    fn response_head_rewrite() {
+        let raw = b"HTTP/1.0 200 OK\r\nContent-Length: 3\r\nConnection: keep-alive, X-Hop\r\nX-Hop: 1\r\nKeep-Alive: timeout=5\r\n\r\n";
+        let mut headers = [httparse::EMPTY_HEADER; 8];
+        let mut resp = httparse::Response::new(&mut headers);
+        resp.parse(raw).unwrap();
+        let out = String::from_utf8(rewrite_response_head(200, "OK", resp.headers, true)).unwrap();
+        assert_eq!(
+            out,
+            "HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: keep-alive\r\n\r\n"
+        );
+    }
+
+    #[test]
+    fn upgrade_request_keeps_upgrade_header() {
+        let raw = b"GET http://a.com/ws HTTP/1.1\r\nHost: a.com\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n";
+        let mut headers = [httparse::EMPTY_HEADER; 8];
+        let mut req = httparse::Request::new(&mut headers);
+        req.parse(raw).unwrap();
+        let out = String::from_utf8(rewrite_head("GET", "/ws", &req, "a.com", 80, false)).unwrap();
+        assert!(out.contains("Upgrade: websocket\r\n"), "{out}");
+        assert!(out.ends_with("Connection: Upgrade\r\n\r\n"), "{out}");
     }
 }

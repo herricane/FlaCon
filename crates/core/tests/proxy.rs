@@ -2,10 +2,12 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::time::Duration;
 
 use flacon_core::config::Config;
 use flacon_core::engine::Engine;
+use flacon_core::http1::{self, BodyLen, BufIo, Head};
 use flacon_core::proxy;
 use flacon_core::selector::Selection;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -170,10 +172,109 @@ async fn unreachable_accelerated_domain_returns_502() {
     assert_eq!(s.engine.status().counters.connections_failed, 1);
 }
 
-#[tokio::test]
-async fn plain_http_is_rewritten_and_forwarded() {
-    let up = echo_upstream().await;
-    let s = setup("http").await;
+/// How the fake HTTP upstream frames and ends its responses.
+#[derive(Clone, Copy)]
+struct UpstreamMode {
+    chunked: bool,
+    /// Close the connection after each response without announcing it (a stale keep-alive connection).
+    close_after: bool,
+}
+
+/// An HTTP/1.1 upstream that answers every request with a body echoing the request head and body.
+/// Returns its address and the number of connections it accepted.
+async fn http_upstream(mode: UpstreamMode) -> (SocketAddr, Arc<AtomicUsize>) {
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    let conns = Arc::new(AtomicUsize::new(0));
+    let counter = conns.clone();
+    tokio::spawn(async move {
+        while let Ok((s, _)) = l.accept().await {
+            counter.fetch_add(1, SeqCst);
+            tokio::spawn(async move {
+                let (r, mut w) = s.into_split();
+                let mut r = BufIo::new(r, 4096, Duration::from_secs(10));
+                while let Ok(Head::Complete(head)) = r.read_head(65536).await {
+                    let mut headers = [httparse::EMPTY_HEADER; 32];
+                    let mut req = httparse::Request::new(&mut headers);
+                    req.parse(&head).unwrap();
+                    let mut body = Vec::new();
+                    let framing = http1::request_body(req.headers).unwrap();
+                    r.copy_body(&mut body, framing, |_| {}).await.unwrap();
+                    let mut echo = head.clone();
+                    echo.extend_from_slice(&body);
+                    let resp = if mode.chunked {
+                        let mut out =
+                            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n".to_vec();
+                        for part in echo.chunks(10) {
+                            out.extend_from_slice(format!("{:x}\r\n", part.len()).as_bytes());
+                            out.extend_from_slice(part);
+                            out.extend_from_slice(b"\r\n");
+                        }
+                        out.extend_from_slice(b"0\r\n\r\n");
+                        out
+                    } else {
+                        let mut out = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nKeep-Alive: timeout=5\r\n\r\n",
+                            echo.len()
+                        )
+                        .into_bytes();
+                        out.extend_from_slice(&echo);
+                        out
+                    };
+                    w.write_all(&resp).await.unwrap();
+                    if mode.close_after {
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    (addr, conns)
+}
+
+/// Reads one HTTP response from `r`; returns (head, decoded body).
+async fn read_response(r: &mut BufIo<tokio::net::tcp::OwnedReadHalf>) -> (String, String) {
+    let Head::Complete(head) = tokio::time::timeout(Duration::from_secs(10), r.read_head(65536))
+        .await
+        .expect("timed out waiting for the response")
+        .unwrap()
+    else {
+        panic!("proxy closed the connection");
+    };
+    let mut headers = [httparse::EMPTY_HEADER; 32];
+    let mut resp = httparse::Response::new(&mut headers);
+    resp.parse(&head).unwrap();
+    let framing = http1::response_body("GET", resp.code.unwrap(), resp.headers).unwrap();
+    let mut raw = Vec::new();
+    r.copy_body(&mut raw, framing, |_| {}).await.unwrap();
+    let body = if framing == BodyLen::Chunked {
+        // Decode the chunked body
+        let mut out = Vec::new();
+        let mut rest = &raw[..];
+        loop {
+            let line_end = rest.windows(2).position(|w| w == b"\r\n").unwrap();
+            let size =
+                usize::from_str_radix(std::str::from_utf8(&rest[..line_end]).unwrap(), 16).unwrap();
+            rest = &rest[line_end + 2..];
+            if size == 0 {
+                break;
+            }
+            out.extend_from_slice(&rest[..size]);
+            rest = &rest[size + 2..];
+        }
+        out
+    } else {
+        raw
+    };
+    (
+        String::from_utf8(head).unwrap(),
+        String::from_utf8(body).unwrap(),
+    )
+}
+
+async fn http_setup(name: &str, mode: UpstreamMode) -> (Setup, SocketAddr, Arc<AtomicUsize>) {
+    let (up, conns) = http_upstream(mode).await;
+    let s = setup(name).await;
     s.engine.set_selection(
         "g",
         Selection {
@@ -182,22 +283,82 @@ async fn plain_http_is_rewritten_and_forwarded() {
             score: 1.0,
         },
     );
-    let mut c = TcpStream::connect(s.proxy).await.unwrap();
-    let req = format!(
-        "GET http://accel.invalid:{}/file?x=1 HTTP/1.1\r\nHost: accel.invalid:{}\r\nProxy-Connection: keep-alive\r\nRange: bytes=0-9\r\n\r\n",
-        up.port(),
-        up.port()
-    );
-    c.write_all(req.as_bytes()).await.unwrap();
-    let got = String::from_utf8(read_until(&mut c, b"Connection: close\r\n\r\n").await).unwrap();
-    assert_eq!(
-        got,
-        format!(
-            "ECHO:GET /file?x=1 HTTP/1.1\r\nHost: accel.invalid:{}\r\nRange: bytes=0-9\r\nConnection: close\r\n\r\n",
-            up.port()
-        )
-    );
+    (s, up, conns)
+}
+
+#[tokio::test]
+async fn plain_http_is_rewritten_and_kept_alive() {
+    let mode = UpstreamMode {
+        chunked: false,
+        close_after: false,
+    };
+    let (s, up, conns) = http_setup("http-keepalive", mode).await;
+    let port = up.port();
+    let (r, mut w) = TcpStream::connect(s.proxy).await.unwrap().into_split();
+    let mut r = BufIo::new(r, 4096, Duration::from_secs(10));
+
+    for path in ["/file?x=1", "/second"] {
+        let req = format!(
+            "GET http://accel.invalid:{port}{path} HTTP/1.1\r\nHost: accel.invalid:{port}\r\nProxy-Connection: keep-alive\r\nRange: bytes=0-9\r\n\r\n"
+        );
+        w.write_all(req.as_bytes()).await.unwrap();
+        let (head, body) = read_response(&mut r).await;
+        assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+        assert!(head.contains("Connection: keep-alive\r\n"), "{head}");
+        assert!(
+            !head.contains("Keep-Alive: timeout"),
+            "hop-by-hop header leaked: {head}"
+        );
+        assert_eq!(
+            body,
+            format!(
+                "GET {path} HTTP/1.1\r\nHost: accel.invalid:{port}\r\nRange: bytes=0-9\r\n\r\n"
+            )
+        );
+    }
+    // Both requests went over one upstream connection, counted once as accelerated
+    assert_eq!(conns.load(SeqCst), 1);
     assert_eq!(s.engine.status().counters.connections_accelerated, 1);
+
+    // A request with Connection: close gets the same treatment and the proxy closes afterwards
+    let req = format!(
+        "POST http://accel.invalid:{port}/upload HTTP/1.1\r\nHost: accel.invalid:{port}\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello"
+    );
+    w.write_all(req.as_bytes()).await.unwrap();
+    let (head, body) = read_response(&mut r).await;
+    assert!(head.contains("Connection: close\r\n"), "{head}");
+    assert!(body.starts_with("POST /upload HTTP/1.1\r\n"), "{body}");
+    assert!(body.ends_with("Connection: close\r\n\r\nhello"), "{body}");
+    assert!(matches!(r.read_head(65536).await.unwrap(), Head::Eof));
+}
+
+#[tokio::test]
+async fn chunked_responses_and_stale_upstream_connections() {
+    let mode = UpstreamMode {
+        chunked: true,
+        close_after: true,
+    };
+    let (s, up, conns) = http_setup("http-stale", mode).await;
+    let port = up.port();
+    let (r, mut w) = TcpStream::connect(s.proxy).await.unwrap().into_split();
+    let mut r = BufIo::new(r, 4096, Duration::from_secs(10));
+    for path in ["/a", "/b", "/c"] {
+        let req = format!(
+            "GET http://accel.invalid:{port}{path} HTTP/1.1\r\nHost: accel.invalid:{port}\r\n\r\n"
+        );
+        w.write_all(req.as_bytes()).await.unwrap();
+        // Give the upstream time to close its side, so the proxy sees a stale connection
+        let (head, body) = read_response(&mut r).await;
+        assert!(head.contains("Transfer-Encoding: chunked\r\n"), "{head}");
+        assert!(
+            body.starts_with(&format!("GET {path} HTTP/1.1\r\n")),
+            "{body}"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    // The upstream closed after every response, so each request needed a new connection
+    assert_eq!(conns.load(SeqCst), 3);
+    assert_eq!(s.engine.status().counters.connections_failed, 0);
 }
 
 #[tokio::test]
