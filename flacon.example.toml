@@ -1,6 +1,9 @@
-# FlaCon 配置示例。复制为 flacon.toml 后按需修改，详见 README.md。
-# 用法：flacon -c flacon.toml run
-# 除特别说明外，字段都可省略，省略时取这里写的默认值。
+# FlaCon 配置参考。一般不需要手动编辑配置文件，用命令修改即可：
+#   flacon config show              查看所有配置项和配置文件位置
+#   flacon config set port 8888     修改一项
+#   flacon config unset port        恢复默认
+# 也可以把本文件复制到别处修改，再用 `flacon -c <文件> run` 指定。
+# 下面写的都是默认值，字段都可省略。
 
 # 代理监听地址。主机通过局域网连过来，所以默认监听所有网卡；
 # 在主机的网络设置里把"代理服务器"设为本机局域网 IP、端口 8080。
@@ -13,9 +16,9 @@ platforms = ["switch"]
 # catalog = "platforms.toml"
 # seeds = "seeds.json"
 
-# 域名发现日志：记录主机经代理访问过的所有域名，用于补全域名池。
-# 相对路径相对于本文件所在目录，即日志和 flacon.toml 放在一起；启动时会打印完整路径。
-# 删掉这一行则不记录（不写配置文件时默认也不记录）。
+# 域名发现日志：记录主机经代理访问过的所有域名，用于补全域名池。默认开启。
+# 相对路径相对于本文件所在目录，即日志和配置文件放在一起；启动时会打印完整路径。
+# 设为空字符串 "" 则不记录。
 domain_log = "flacon-domains.log"
 
 [probe]

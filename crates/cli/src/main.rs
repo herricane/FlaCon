@@ -1,3 +1,4 @@
+use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use anyhow::{Result, bail};
@@ -5,6 +6,7 @@ use clap::{Args, Parser, Subcommand};
 use flacon_core::config::Config;
 use tracing_subscriber::EnvFilter;
 
+mod config_cmd;
 mod fmt;
 mod probe;
 mod run;
@@ -18,7 +20,7 @@ struct Cli {
     #[arg(short, long, action = clap::ArgAction::Count, global = true)]
     verbose: u8,
 
-    /// 配置文件路径（TOML，参考 flacon.example.toml）；省略则用默认配置
+    /// 配置文件路径；省略则用默认位置（`flacon config path` 查看）
     #[arg(short, long, global = true, value_name = "FILE")]
     config: Option<PathBuf>,
 
@@ -29,7 +31,7 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Command {
     /// 启动本地代理（主机将 HTTP 代理指向本机）
-    Run,
+    Run(RunArgs),
     /// 对候选节点测速并输出排名
     Probe(ProbeArgs),
     /// 通过 DNS（ECS）发现各地区的 CDN 边缘节点
@@ -39,7 +41,23 @@ enum Command {
         /// 输出原始 JSON
         #[arg(long)]
         json: bool,
+        /// 代理端口（用 `run --port` 临时改过端口时需要指定）
+        #[arg(short, long)]
+        port: Option<u16>,
     },
+    /// 查看或修改配置（无需手动编辑文件）
+    #[command(subcommand)]
+    Config(ConfigCmd),
+}
+
+#[derive(Debug, Args)]
+struct RunArgs {
+    /// 本次使用的监听端口（不写入配置；永久修改用 `flacon config set port <端口>`）
+    #[arg(short, long, conflicts_with = "listen")]
+    port: Option<u16>,
+    /// 本次使用的监听地址，例如 0.0.0.0:8888（不写入配置）
+    #[arg(short, long, value_name = "IP:PORT")]
+    listen: Option<SocketAddr>,
 }
 
 #[derive(Debug, Args)]
@@ -50,6 +68,20 @@ struct ProbeArgs {
     /// 每组显示前几名
     #[arg(short = 'n', long, default_value_t = 10)]
     top: usize,
+}
+
+#[derive(Debug, Subcommand)]
+enum ConfigCmd {
+    /// 显示所有配置项的当前值（含默认值）和配置文件位置
+    Show,
+    /// 显示配置文件路径
+    Path,
+    /// 读取一项，例如 `flacon config get port`
+    Get { key: String },
+    /// 修改一项并保存，例如 `flacon config set port 8888`
+    Set { key: String, value: String },
+    /// 删除一项，恢复默认值，例如 `flacon config unset port`
+    Unset { key: String },
 }
 
 fn init_tracing(verbose: u8) {
@@ -72,12 +104,33 @@ async fn main() -> Result<()> {
     init_tracing(cli.verbose);
     tracing::debug!(version = flacon_core::VERSION, "flacon 启动");
 
-    let config = Config::load(cli.config.as_deref())?;
+    // 显式指定的配置文件必须存在；默认位置没有文件时使用默认配置
+    let explicit = cli.config.is_some();
+    let config_path = cli.config.unwrap_or_else(Config::default_path);
+    if let Command::Config(cmd) = cli.command {
+        return config_cmd::run(&config_path, explicit, cmd);
+    }
+    let mut config = Config::load(&config_path, explicit)?;
+
     match cli.command {
+        Command::Run(args) => {
+            if let Some(port) = args.port {
+                config.listen.set_port(port);
+            }
+            if let Some(listen) = args.listen {
+                config.listen = listen;
+            }
+            run::run(config).await
+        }
         Command::Probe(args) => probe::run(&config, &args.groups, args.top).await,
-        Command::Run => run::run(config).await,
         Command::Discover => bail!("`discover` 尚未实现（阶段 2）"),
-        Command::Status { json } => status::run(&config, json).await,
+        Command::Status { json, port } => {
+            if let Some(port) = port {
+                config.listen.set_port(port);
+            }
+            status::run(&config, json).await
+        }
+        Command::Config(_) => unreachable!("已在上面处理"),
     }
 }
 
@@ -101,5 +154,24 @@ mod tests {
         };
         assert_eq!(args.groups, ["switch-atum"]);
         assert_eq!(args.top, 3);
+    }
+
+    #[test]
+    fn parses_run_and_config() {
+        let cli = Cli::try_parse_from(["flacon", "run", "--port", "8888"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Run(RunArgs {
+                port: Some(8888),
+                ..
+            })
+        ));
+        assert!(Cli::try_parse_from(["flacon", "run", "-p", "1", "-l", "0.0.0.0:2"]).is_err());
+
+        let cli = Cli::try_parse_from(["flacon", "config", "set", "domain_log", ""]).unwrap();
+        let Command::Config(ConfigCmd::Set { key, value }) = cli.command else {
+            panic!("应解析为 config set");
+        };
+        assert_eq!((key.as_str(), value.as_str()), ("domain_log", ""));
     }
 }

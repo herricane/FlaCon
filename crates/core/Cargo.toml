@@ -20,3 +20,5 @@ tokio-rustls.workspace = true
 webpki-roots.workspace = true
 tracing.workspace = true
 httparse.workspace = true
+toml_edit.workspace = true
+dirs.workspace = true

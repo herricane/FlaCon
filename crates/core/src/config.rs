@@ -1,15 +1,21 @@
-//! 用户配置（flacon.toml）。所有字段都有默认值，不提供配置文件也能运行。
+//! 用户配置（flacon.toml）。所有字段都有默认值，没有配置文件也能运行。
+//!
+//! 默认配置文件位于系统的用户配置目录（见 [`Config::default_path`]），
+//! 可以用 `flacon config set` 修改（见 [`crate::config_file`]），不必手动编辑。
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::catalog::Catalog;
 use crate::seeds::Seeds;
 
-#[derive(Debug, Clone, Deserialize)]
+/// 默认的域名发现日志文件名（相对于配置文件所在目录）。
+pub const DEFAULT_DOMAIN_LOG: &str = "flacon-domains.log";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     /// 代理监听地址。主机要通过局域网连接，所以默认监听所有网卡。
@@ -17,15 +23,19 @@ pub struct Config {
     /// 启用的平台 ID（见 platforms.toml）。
     pub platforms: Vec<String>,
     /// 自定义域名池文件；省略则用内置的。相对路径相对于配置文件所在目录。
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub catalog: Option<PathBuf>,
     /// 自定义种子文件；省略则用内置的。相对路径相对于配置文件所在目录。
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub seeds: Option<PathBuf>,
-    /// 域名发现日志：记录经过代理的所有域名；省略则不记录。
+    /// 域名发现日志：记录经过代理的所有域名。默认开启；设为空字符串则不记录。
+    /// 相对路径相对于配置文件所在目录。
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub domain_log: Option<PathBuf>,
     pub probe: ProbeConfig,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ProbeConfig {
     /// 单次 TCP/TLS 探测超时（毫秒）。
@@ -43,7 +53,7 @@ impl Default for Config {
             platforms: vec!["switch".into()],
             catalog: None,
             seeds: None,
-            domain_log: None,
+            domain_log: Some(PathBuf::from(DEFAULT_DOMAIN_LOG)),
             probe: ProbeConfig::default(),
         }
     }
@@ -60,16 +70,33 @@ impl Default for ProbeConfig {
 }
 
 impl Config {
-    /// 读取配置文件；`path` 为 None 时使用默认配置。
-    pub fn load(path: Option<&Path>) -> Result<Self> {
-        let Some(path) = path else {
-            return Ok(Self::default());
+    /// 默认配置文件路径：用户配置目录下的 `FlaCon/flacon.toml`。
+    /// macOS：`~/Library/Application Support/FlaCon/flacon.toml`；
+    /// Windows：`%APPDATA%\FlaCon\flacon.toml`；Linux：`~/.config/FlaCon/flacon.toml`。
+    /// 取不到用户配置目录时退回当前目录。
+    pub fn default_path() -> PathBuf {
+        dirs::config_dir()
+            .map(|d| d.join("FlaCon"))
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("flacon.toml")
+    }
+
+    /// 读取配置文件。文件不存在时：`must_exist` 为 true 报错，否则使用默认配置。
+    /// 相对路径（域名池、种子、域名日志）都相对于配置文件所在目录解析成绝对路径。
+    pub fn load(path: &Path, must_exist: bool) -> Result<Self> {
+        let mut cfg = match std::fs::read_to_string(path) {
+            Ok(text) => Self::from_toml(&text)
+                .with_context(|| format!("配置文件 {} 无效", path.display()))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !must_exist => Self::default(),
+            Err(e) => {
+                return Err(e).with_context(|| format!("无法读取配置文件 {}", path.display()));
+            }
         };
-        let text = std::fs::read_to_string(path)
-            .with_context(|| format!("无法读取配置文件 {}", path.display()))?;
-        let mut cfg =
-            Self::from_toml(&text).with_context(|| format!("配置文件 {} 无效", path.display()))?;
-        let base = path.parent().unwrap_or(Path::new("."));
+        let base = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let base = std::path::absolute(base).unwrap_or_else(|_| base.to_owned());
         for p in [&mut cfg.catalog, &mut cfg.seeds, &mut cfg.domain_log]
             .into_iter()
             .flatten()
@@ -82,7 +109,15 @@ impl Config {
     }
 
     pub fn from_toml(text: &str) -> Result<Self> {
-        let cfg: Self = toml::from_str(text)?;
+        let mut cfg: Self = toml::from_str(text)?;
+        // 空字符串表示关闭域名日志
+        if cfg
+            .domain_log
+            .as_ref()
+            .is_some_and(|p| p.as_os_str().is_empty())
+        {
+            cfg.domain_log = None;
+        }
         cfg.validate()?;
         Ok(cfg)
     }
@@ -90,6 +125,9 @@ impl Config {
     fn validate(&self) -> Result<()> {
         if self.platforms.is_empty() {
             bail!("platforms 不能为空");
+        }
+        if self.listen.port() == 0 {
+            bail!("监听端口不能为 0");
         }
         let p = &self.probe;
         if p.timeout_ms == 0 || p.rounds == 0 || p.concurrency == 0 {
@@ -125,13 +163,37 @@ fn read(path: &Path) -> Result<String> {
 mod tests {
     use super::*;
 
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("flacon-cfg-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
     #[test]
-    fn defaults() {
-        let cfg = Config::load(None).unwrap();
+    fn defaults_when_file_missing() {
+        let dir = temp_dir("missing");
+        let path = dir.join("flacon.toml");
+        let cfg = Config::load(&path, false).unwrap();
         assert_eq!(cfg.listen.port(), 8080);
         assert_eq!(cfg.platforms, ["switch"]);
+        // 默认开启域名日志，放在配置文件旁边
+        assert_eq!(
+            cfg.domain_log.as_deref(),
+            Some(dir.join(DEFAULT_DOMAIN_LOG).as_path())
+        );
         assert!(cfg.load_catalog().is_ok());
         assert!(cfg.load_seeds().is_ok());
+        assert!(Config::load(&path, true).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn default_path_is_flacon_toml_in_flacon_dir() {
+        let p = Config::default_path();
+        assert_eq!(p.file_name().unwrap(), "flacon.toml");
+        if dirs::config_dir().is_some() {
+            assert_eq!(p.parent().unwrap().file_name().unwrap(), "FlaCon");
+        }
     }
 
     #[test]
@@ -148,15 +210,21 @@ mod tests {
         assert_eq!(cfg.listen.port(), 9000);
         assert_eq!(cfg.probe.rounds, 5);
         assert_eq!(cfg.probe.timeout_ms, 3000);
+        assert!(
+            Config::from_toml("domain_log = \"\"")
+                .unwrap()
+                .domain_log
+                .is_none()
+        );
         assert!(Config::from_toml("platforms = []").is_err());
+        assert!(Config::from_toml("listen = \"0.0.0.0:0\"").is_err());
         assert!(Config::from_toml("[probe]\nrounds = 0").is_err());
         assert!(Config::from_toml("unknown = 1").is_err());
     }
 
     #[test]
     fn relative_paths_resolve_against_config_dir() {
-        let dir = std::env::temp_dir().join(format!("flacon-cfg-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = temp_dir("rel");
         let path = dir.join("flacon.toml");
         // 绝对路径要按平台构造（Windows 上 "/abs" 不算绝对路径）；TOML 单引号字符串不转义反斜杠
         let abs = std::env::temp_dir().join("elsewhere").join("domains.log");
@@ -169,7 +237,7 @@ mod tests {
             ),
         )
         .unwrap();
-        let cfg = Config::load(Some(&path)).unwrap();
+        let cfg = Config::load(&path, true).unwrap();
         assert_eq!(cfg.seeds.unwrap(), dir.join("my-seeds.json"));
         assert_eq!(cfg.domain_log.unwrap(), abs);
         std::fs::remove_dir_all(&dir).unwrap();

@@ -20,7 +20,12 @@ pub async fn run(config: Config) -> Result<()> {
     let listen = engine.config().listen;
     let listener = TcpListener::bind(listen)
         .await
-        .with_context(|| format!("无法监听 {listen}（端口被占用？可在配置文件里修改 listen）"))?;
+        .with_context(|| {
+            let next = listen.port().wrapping_add(1).max(1);
+            format!(
+                "无法监听 {listen}，端口可能被占用。\n  临时换端口：flacon run --port {next}\n  永久修改：  flacon config set port {next}"
+            )
+        })?;
     let addr = listener.local_addr()?;
     print_banner(&engine, addr);
 

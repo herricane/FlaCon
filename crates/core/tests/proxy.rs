@@ -60,10 +60,10 @@ async fn setup(name: &str) -> Setup {
     .unwrap();
     std::fs::write(
         dir.join("flacon.toml"),
-        "listen = \"127.0.0.1:0\"\nplatforms = [\"t\"]\ncatalog = \"platforms.toml\"\ndomain_log = \"domains.log\"\n",
+        "listen = \"127.0.0.1:1\"\nplatforms = [\"t\"]\ncatalog = \"platforms.toml\"\ndomain_log = \"domains.log\"\n",
     )
     .unwrap();
-    let config = Config::load(Some(&dir.join("flacon.toml"))).unwrap();
+    let config = Config::load(&dir.join("flacon.toml"), true).unwrap();
     let engine = Engine::new(config).unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let proxy = listener.local_addr().unwrap();
