@@ -1,0 +1,44 @@
+# FlaCon 域名池
+#
+# 每个平台下分若干"组"：同一组的域名共用一个 CDN 边缘集群，因此共用一套候选 IP 与测速结果。
+# 不同组即便都在 Akamai，也可能是不同的边缘集群（CNAME 目标不同），不能混用 IP。
+#
+# 字段：
+#   domains    命中即加速的域名。"a.b.c" 精确匹配；"*.b.c" 匹配 b.c 的任意子域（不含 b.c 本身）。
+#   probe_host 测速/校验时用作 SNI 与 Host 的域名；省略时取 domains 里第一个精确域名。
+#   scheme     "https"（默认，端口 443）或 "http"（端口 80）。
+#   tls_ca     校验证书用的内置 CA；省略时用公共根证书（webpki-roots）。
+#
+# 域名列表来自公开资料 + DNS 实测（2026-12-09），不保证完整；
+# 用 `flacon run` 的域名发现日志实测补全。
+
+[[platforms]]
+id = "switch"
+name = "Nintendo Switch"
+
+# Switch 的 CDN 证书由任天堂私有 CA "Nintendo Class 2 CA - G3" 签发，
+# SAN 覆盖 *.hac.lp1.d4c.nintendo.net 等，公共根证书无法校验。
+
+[[platforms.groups]]
+id = "switch-atum"
+description = "游戏本体 / DLC / 更新内容下载（Akamai a1822.d.akamai.net）"
+domains = ["atum.hac.lp1.d4c.nintendo.net"]
+tls_ca = "nintendo-class2-g3"
+
+[[platforms.groups]]
+id = "switch-atumn"
+description = "内容下载（Akamai a1858.d.akamai.net）"
+domains = ["atumn.hac.lp1.d4c.nintendo.net"]
+tls_ca = "nintendo-class2-g3"
+
+[[platforms.groups]]
+id = "switch-sun"
+description = "系统更新（Akamai a1999.b.akamai.net）"
+domains = ["sun.hac.lp1.d4c.nintendo.net"]
+tls_ca = "nintendo-class2-g3"
+
+[[platforms.groups]]
+id = "switch-aqua"
+description = "内容元数据（Akamai e4835.b.akamaiedge.net）"
+domains = ["aqua.hac.lp1.d4c.nintendo.net"]
+tls_ca = "nintendo-class2-g3"

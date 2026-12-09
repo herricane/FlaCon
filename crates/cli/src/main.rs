@@ -1,5 +1,8 @@
+use std::path::PathBuf;
+
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
+use flacon_core::config::Config;
 use tracing_subscriber::EnvFilter;
 
 /// FlaCon (Flash Console)：为主机下载挑选官方 CDN 的最优节点，经本地 HTTP 代理转发。
@@ -9,6 +12,10 @@ struct Cli {
     /// 日志详细程度：-v 为 debug，-vv 为 trace（设置 RUST_LOG 时以其为准）
     #[arg(short, long, action = clap::ArgAction::Count, global = true)]
     verbose: u8,
+
+    /// 配置文件路径（TOML，参考 flacon.example.toml）；省略则用默认配置
+    #[arg(short, long, global = true, value_name = "FILE")]
+    config: Option<PathBuf>,
 
     #[command(subcommand)]
     command: Command,
@@ -44,6 +51,17 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     init_tracing(cli.verbose);
     tracing::debug!(version = flacon_core::VERSION, "flacon 启动");
+
+    let config = Config::load(cli.config.as_deref())?;
+    let catalog = config.load_catalog()?;
+    let seeds = config.load_seeds()?;
+    let platforms = catalog.select(&config.platforms)?;
+    tracing::debug!(
+        platforms = ?config.platforms,
+        groups = platforms.iter().map(|p| p.groups.len()).sum::<usize>(),
+        seeds_generated = %seeds.generated,
+        "配置已加载"
+    );
 
     let name = match cli.command {
         Command::Run => "run",
