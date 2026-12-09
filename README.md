@@ -20,7 +20,7 @@
 - **Picks the fastest node**: probes the console maker's **official** CDN edge nodes from your computer and sends your downloads to the fastest one, re-checking as conditions change.
 - **Routing only**: no decryption, no tampering, no caching. Your console still verifies everything it downloads. See [Safety and privacy](#safety-and-privacy).
 - **Fully local**: no servers of our own, no account, nothing uploaded anywhere.
-- **Switch and PlayStation**: Nintendo Switch, plus PS4 / PS5 (preview, not yet tested on a real console).
+- **Switch and PlayStation**: Nintendo Switch and Switch 2, plus PS4 / PS5 (preview, not yet tested on a real console).
 - **Desktop app and command line**: a one-button app for macOS, Windows and Ubuntu / Debian, and a command-line program with the same engine.
 - **Works alongside proxy software**: Clash, Surge and the like can stay on, including TUN mode. See [Proxy software](#proxy-software).
 
@@ -52,7 +52,7 @@ Below the ring, **Console setup** shows the **Server** and **Port** to enter on 
 
 Use the Server and Port from the app. **How to set up my console** in the app shows these same steps with your values filled in.
 
-**Switch**
+**Switch / Switch 2**
 1. System Settings → Internet → Internet Settings → select your network → **Change Settings**.
 2. **Proxy Settings: On**. Server: the app's Server (e.g. `192.168.1.23`). Port: the app's Port (default `8080`). Authentication: Off.
 3. **Save**, then run the **connection test**. If it connects, the proxy works.
@@ -72,7 +72,7 @@ Click the ring again, then **turn the console's proxy setting back off**.
 FlaCon only chooses **where** your console's downloads come from. It never changes **what** is downloaded.
 
 - **HTTPS is passed through untouched.** FlaCon can't read or alter it, and the console checks the server certificates itself, as it always does.
-- **Only genuine nodes are used.** For the Switch, every candidate node must present a certificate that chains to Nintendo's CA for the real domain name, or it's discarded.
+- **Only genuine nodes are used.** For the Switch and Switch 2, every candidate node must present a certificate that chains to Nintendo's CA for the real domain name, or it's discarded.
 - **PlayStation downloads** are plain HTTP, but the console verifies each package's signature, so a node can't slip in modified content.
 - **Nothing leaves your computer.** There are no FlaCon servers and no telemetry. FlaCon contacts only the CDN nodes it probes, and public DNS (AliDNS and DNSPod) to discover them.
 - **What stays on disk**: your settings, and a **domain log** that lists the domain names the console accessed (not addresses or content), to help find domains worth accelerating. Turn it off with `flacon config set domain_log ""`.
@@ -128,11 +128,11 @@ Download the archive for your system from [Releases](https://github.com/herrican
 
 ```
 FlaCon 0.1.0 started, listening on 0.0.0.0:8080
-Platforms: Nintendo Switch
-Acceleration groups: switch-atum, switch-atumn, switch-sun, switch-aqua
+Platforms: Nintendo Switch / Switch 2
+Acceleration groups: switch-atum, switch-atumn, switch-sun, switch-aqua, switch2-atum, switch2-atumn, switch2-sni
 Domain log: /Users/you/Library/Application Support/FlaCon/flacon-domains.log
 
-On your Switch: System Settings → Internet → Internet Settings → (your network) → Change Settings → Proxy Settings
+On your Switch / Switch 2: System Settings → Internet → Internet Settings → (your network) → Change Settings → Proxy Settings
   Proxy Settings: On    Server: 192.168.1.23    Port: 8080    Authentication: Off
 ```
 

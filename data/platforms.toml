@@ -21,10 +21,10 @@
 
 [[platforms]]
 id = "switch"
-name = "Nintendo Switch"
+name = "Nintendo Switch / Switch 2"
 
 [[platforms.setup]]
-console = "Switch"
+console = "Switch / Switch 2"
 path = "System Settings → Internet → Internet Settings → (your network) → Change Settings → Proxy Settings"
 values = "Proxy Settings: On    Server: {host}    Port: {port}    Authentication: Off"
 
@@ -54,6 +54,31 @@ id = "switch-aqua"
 description = "Content metadata (Akamai e4835.b.akamaiedge.net)"
 domains = ["aqua.hac.lp1.d4c.nintendo.net"]
 tls_ca = "nintendo-class2-g3"
+
+# Switch 2 downloads from its own hosts under *.p01.lp1.d4c.srv.nintendo.net, with certificates
+# from a newer private CA ("Nintendo Server CA G4 v1", root "Nintendo Root CA G4").
+
+[[platforms.groups]]
+id = "switch2-atum"
+description = "Switch 2 game, DLC and update downloads (Akamai a1837.d.akamai.net)"
+domains = ["atum.p01.lp1.d4c.srv.nintendo.net"]
+tls_ca = "nintendo-root-g4"
+
+[[platforms.groups]]
+id = "switch2-atumn"
+description = "Switch 2 content downloads (Akamai a450.d.akamai.net)"
+domains = ["atumn.p01.lp1.d4c.srv.nintendo.net"]
+tls_ca = "nintendo-root-g4"
+
+[[platforms.groups]]
+id = "switch2-sni"
+description = "Switch 2 system updates and content metadata (Akamai a1370.b.akamai.net)"
+domains = [
+  "sun.p01.lp1.d4c.srv.nintendo.net",
+  "aqua.p01.lp1.d4c.srv.nintendo.net",
+  "veer.p01.lp1.d4c.srv.nintendo.net",
+]
+tls_ca = "nintendo-root-g4"
 
 [[platforms]]
 id = "ps"

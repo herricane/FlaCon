@@ -20,7 +20,7 @@
 - **自动选最快的节点**：在你的电脑上给主机厂商**官方** CDN 的边缘节点测速，把下载引到最快的那个，并随网络变化持续重新评估。
 - **只选路**：不解密、不篡改、不缓存，下载的内容仍由主机自己校验。见[安全与隐私](#安全与隐私)。
 - **纯本地**：没有自建服务器，不用注册账号，不上传任何数据。
-- **Switch 和 PlayStation**：支持 Nintendo Switch，以及 PS4 / PS5（预览，尚未在真机上测试）。
+- **Switch 和 PlayStation**：支持 Nintendo Switch 和 Switch 2，以及 PS4 / PS5（预览，尚未在真机上测试）。
 - **桌面版和命令行**：一键操作的桌面 App（macOS、Windows、Ubuntu / Debian），以及使用同一套引擎的命令行程序。
 - **不用关代理软件**：Clash、Surge 等可以照常开着，TUN 模式也没问题。见[代理软件](#代理软件)。
 
@@ -52,7 +52,7 @@
 
 填入 App 里显示的服务器和端口。App 里的**如何设置我的主机**也列出了下面这些步骤，并填好了你的服务器和端口。
 
-**Switch**
+**Switch / Switch 2**
 1. 设置 → 互联网 → 互联网设置 → 选中当前网络 → **更改设置**。
 2. **代理服务器设置：启用**。服务器：App 里的服务器（例如 `192.168.1.23`）。端口：App 里的端口（默认 `8080`）。认证：不使用。
 3. **保存**，然后做一次**连接测试**，能连上就说明代理通了。
@@ -72,7 +72,7 @@
 FlaCon 只决定主机的下载**从哪里来**，从不改变下载的**内容**。
 
 - **HTTPS 原样转发。** FlaCon 读不到也改不了其中的内容，服务器证书仍由主机自己校验，和平时一样。
-- **只用真正的官方节点。** 对 Switch，每个候选节点都必须出示由任天堂 CA 签发、对应真实域名的证书，否则直接丢弃。
+- **只用真正的官方节点。** 对 Switch 和 Switch 2，每个候选节点都必须出示由任天堂 CA 签发、对应真实域名的证书，否则直接丢弃。
 - **PlayStation 的下载**走明文 HTTP，但主机会校验每个下载包的签名，节点无法塞进被修改过的内容。
 - **数据不出你的电脑。** 没有 FlaCon 服务器，也没有统计上报。FlaCon 只会连接它测速的 CDN 节点，以及用于发现节点的公共 DNS（阿里 AliDNS 和腾讯 DNSPod）。
 - **保存在本地的内容**：你的设置，以及一份**域名日志**，记录主机访问过的域名（不含地址和内容），用来找出值得加速的域名。用 `flacon config set domain_log ""` 关闭。
@@ -128,11 +128,11 @@ FlaCon 可以和同一台电脑上的代理软件（Clash、Surge 等）一起�
 
 ```
 FlaCon 0.1.0 started, listening on 0.0.0.0:8080
-Platforms: Nintendo Switch
-Acceleration groups: switch-atum, switch-atumn, switch-sun, switch-aqua
+Platforms: Nintendo Switch / Switch 2
+Acceleration groups: switch-atum, switch-atumn, switch-sun, switch-aqua, switch2-atum, switch2-atumn, switch2-sni
 Domain log: /Users/you/Library/Application Support/FlaCon/flacon-domains.log
 
-On your Switch: System Settings → Internet → Internet Settings → (your network) → Change Settings → Proxy Settings
+On your Switch / Switch 2: System Settings → Internet → Internet Settings → (your network) → Change Settings → Proxy Settings
   Proxy Settings: On    Server: 192.168.1.23    Port: 8080    Authentication: Off
 ```
 

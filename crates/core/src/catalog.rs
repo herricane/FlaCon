@@ -254,9 +254,19 @@ mod tests {
             m.lookup("atum.hac.lp1.d4c.nintendo.net"),
             Some("switch-atum")
         );
+        assert_eq!(
+            m.lookup("atum.p01.lp1.d4c.srv.nintendo.net"),
+            Some("switch2-atum")
+        );
         assert_eq!(m.lookup("www.nintendo.com"), None);
+        // Switch 1 hosts use Nintendo's G3 CA, Switch 2 hosts the G4 one
         for g in &switch.groups {
-            assert_eq!(g.tls_ca.as_deref(), Some("nintendo-class2-g3"));
+            let ca = if g.id.starts_with("switch2-") {
+                "nintendo-root-g4"
+            } else {
+                "nintendo-class2-g3"
+            };
+            assert_eq!(g.tls_ca.as_deref(), Some(ca), "{}", g.id);
             assert_eq!(g.port(), 443);
         }
         let ps = c.platform("ps").unwrap();

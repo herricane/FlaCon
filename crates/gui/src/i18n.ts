@@ -36,7 +36,7 @@ const en = {
     noHost: "Connect this computer to the same network as your console",
     steps: {
       switch:
-        "<b>Switch</b>: System Settings → Internet → Internet Settings → your network → Change Settings → Proxy Settings: <b>On</b>, then enter the server and port above.",
+        "<b>Switch / Switch 2</b>: System Settings → Internet → Internet Settings → your network → Change Settings → Proxy Settings: <b>On</b>, then enter the server and port above.",
       ps5: "<b>PS5</b>: Settings → Network → Settings → Set Up Internet Connection → your network → Options → Advanced Settings → Proxy Server: <b>Use</b>.",
       ps4: "<b>PS4</b>: Settings → Network → Set Up Internet Connection → Custom → Proxy Server: <b>Use</b>.",
     },
@@ -57,6 +57,9 @@ const en = {
     "switch-atumn": "Switch · Content",
     "switch-sun": "Switch · System updates",
     "switch-aqua": "Switch · Metadata",
+    "switch2-atum": "Switch 2 · Games",
+    "switch2-atumn": "Switch 2 · Content",
+    "switch2-sni": "Switch 2 · Updates and metadata",
     "ps-gs2": "PS4 · Games",
     "ps-gst": "PS5 · Games",
     "ps4-update": "PS4 · System updates",
@@ -124,7 +127,7 @@ const zhHans: Strings = {
     noHost: "请把这台电脑连到和主机相同的网络",
     steps: {
       switch:
-        "<b>Switch</b>：设置 → 互联网 → 互联网设置 → 当前网络 → 更改设置 → 代理服务器设置：<b>启用</b>，填入上面的服务器和端口。",
+        "<b>Switch / Switch 2</b>：设置 → 互联网 → 互联网设置 → 当前网络 → 更改设置 → 代理服务器设置：<b>启用</b>，填入上面的服务器和端口。",
       ps5: "<b>PS5</b>：设定 → 网络 → 设定 → 设定互联网连接 → 选中当前网络按 OPTIONS → 高级设定 → 代理服务器：<b>使用</b>。",
       ps4: "<b>PS4</b>：设定 → 网络 → 设定互联网连接 → 定制 → 代理服务器：<b>使用</b>。",
     },
@@ -144,6 +147,9 @@ const zhHans: Strings = {
     "switch-atumn": "Switch · 内容下载",
     "switch-sun": "Switch · 系统更新",
     "switch-aqua": "Switch · 元数据",
+    "switch2-atum": "Switch 2 · 游戏下载",
+    "switch2-atumn": "Switch 2 · 内容下载",
+    "switch2-sni": "Switch 2 · 系统更新和元数据",
     "ps-gs2": "PS4 · 游戏下载",
     "ps-gst": "PS5 · 游戏下载",
     "ps4-update": "PS4 · 系统更新",
