@@ -131,8 +131,17 @@ async fn connect_tunnel_uses_selected_ip() {
     read_until(&mut c, b" world").await;
     drop(c);
 
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    let st = s.engine.status();
+    // Per-domain stats land when the tunnel closes; give a slow CI runner time for that
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let st = loop {
+        let st = s.engine.status();
+        if st.domains.first().is_some_and(|d| d.bytes_up == 11)
+            || tokio::time::Instant::now() > deadline
+        {
+            break st;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
     assert_eq!(st.counters.connections_accelerated, 1);
     assert_eq!(st.counters.connections_fallback, 0);
     assert_eq!(st.domains[0].domain, "x.wild.invalid");
