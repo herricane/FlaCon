@@ -10,6 +10,14 @@
 | 接入方式 | HTTP 代理（CONNECT 透传 + 明文 HTTP 转发） | DNS 模式 |
 | 终端 | 桌面 CLI（Win/Mac） | 桌面 GUI（Tauri 2）、Android 原生（Compose + uniffi） |
 | 不做 | iOS、UDP 联机加速、MITM | — |
+| 运行环境 | 假定运行 FlaCon 的设备**没有**开启系统代理 / TUN 虚拟网卡类软件 | 高阶功能：与代理软件共存（见下） |
+
+### 后续高阶功能：与代理软件共存
+许多用户会在电脑或手机上开启系统代理、TUN 虚拟网卡（Clash/Surge 等），甚至同时开启。此时：
+- DNS（系统解析和发往公共 DNS 的 UDP 53）会被劫持成 fake-IP（198.18.0.0/15）；
+- FlaCon 的出站连接会被 TUN 接管，TCP 建连由本机协议栈直接应答，测速失真，实际下载路径由代理规则决定。
+
+需要研究的方向：检测代理环境并提示；DoH 绕过 DNS 劫持；出站绑定物理网卡绕过 TUN（macOS `IP_BOUND_IF`、Linux `SO_BINDTODEVICE`、Windows `IP_UNICAST_IF`；Android 用 `VpnService`/`Network.bindSocket`）；或生成代理软件的直连规则。
 
 ## 核心设计
 1. **候选 IP 发现**：沿 CNAME 链找到 CDN 权威 DNS，带 EDNS Client Subnet（国内各省/运营商、HK/JP/SG/US）查询，收集边缘节点；内置种子列表兜底（后续由 GitHub Actions 每日更新）。
@@ -18,7 +26,7 @@
 2. **候选校验**：用原域名做 SNI 握手 TLS，证书必须有效；明文 HTTP 域名发带 Host 的 HEAD 请求。
    - 实测：Switch CDN 证书由任天堂私有 CA "Nintendo Class 2 CA - G3" 签发（SAN 含 `*.hac.lp1.d4c.nintendo.net`），需用**内置 CA** 校验证书链，主机名照常校验。
 3. **测速打分**：TCP RTT 平滑值 + 丢包惩罚 + Top 5 低频吞吐测试；滞回切换（好 20% 以上才切）；保留主备节点，失败秒切，全部不可用时回退系统解析。
-   - 实测：TUN 模式下 TCP 建连由本机协议栈直接应答（约 1ms），TCP RTT 失真；以 **TLS 握手耗时**为主要延迟指标。
+   - 实测：TUN 模式下 TCP 建连由本机协议栈直接应答（约 1ms），TCP RTT 失真；同时记录 TCP 建连与 TLS 握手耗时，以**建连 + 握手总耗时**为主要延迟指标。
 4. **代理**：HTTP/1.1 绝对 URI 转发（keep-alive / chunked / Range）+ CONNECT 隧道；只有命中的加速域名才走优选 IP，其余正常解析直连。
 5. **域名发现日志**：记录主机访问过的所有域名，用来实测补全域名池。
 6. **统计**：原子计数器统计吞吐、连接数、按域名流量、切换次数。

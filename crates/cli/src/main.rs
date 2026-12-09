@@ -1,9 +1,11 @@
 use std::path::PathBuf;
 
 use anyhow::{Result, bail};
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use flacon_core::config::Config;
 use tracing_subscriber::EnvFilter;
+
+mod probe;
 
 /// FlaCon (Flash Console)：为主机下载挑选官方 CDN 的最优节点，经本地 HTTP 代理转发。
 #[derive(Debug, Parser)]
@@ -26,11 +28,21 @@ enum Command {
     /// 启动本地代理（主机将 HTTP 代理指向本机）
     Run,
     /// 对候选节点测速并输出排名
-    Probe,
+    Probe(ProbeArgs),
     /// 通过 DNS（ECS）发现各地区的 CDN 边缘节点
     Discover,
     /// 查看运行中代理的状态与统计
     Status,
+}
+
+#[derive(Debug, Args)]
+struct ProbeArgs {
+    /// 只测指定的组（可重复）；省略则测所有启用平台的组
+    #[arg(short, long = "group", value_name = "ID")]
+    groups: Vec<String>,
+    /// 每组显示前几名
+    #[arg(short = 'n', long, default_value_t = 10)]
+    top: usize,
 }
 
 fn init_tracing(verbose: u8) {
@@ -47,29 +59,19 @@ fn init_tracing(verbose: u8) {
         .init();
 }
 
-fn main() -> Result<()> {
+#[tokio::main]
+async fn main() -> Result<()> {
     let cli = Cli::parse();
     init_tracing(cli.verbose);
     tracing::debug!(version = flacon_core::VERSION, "flacon 启动");
 
     let config = Config::load(cli.config.as_deref())?;
-    let catalog = config.load_catalog()?;
-    let seeds = config.load_seeds()?;
-    let platforms = catalog.select(&config.platforms)?;
-    tracing::debug!(
-        platforms = ?config.platforms,
-        groups = platforms.iter().map(|p| p.groups.len()).sum::<usize>(),
-        seeds_generated = %seeds.generated,
-        "配置已加载"
-    );
-
-    let name = match cli.command {
-        Command::Run => "run",
-        Command::Probe => "probe",
-        Command::Discover => "discover",
-        Command::Status => "status",
-    };
-    bail!("`{name}` 尚未实现（计划于阶段 1/2）")
+    match cli.command {
+        Command::Probe(args) => probe::run(&config, &args.groups, args.top).await,
+        Command::Run => bail!("`run` 尚未实现（阶段 1d）"),
+        Command::Discover => bail!("`discover` 尚未实现（阶段 2）"),
+        Command::Status => bail!("`status` 尚未实现（阶段 1d）"),
+    }
 }
 
 #[cfg(test)]
@@ -84,8 +86,13 @@ mod tests {
 
     #[test]
     fn parses_subcommand_with_verbosity() {
-        let cli = Cli::try_parse_from(["flacon", "-vv", "probe"]).unwrap();
+        let cli = Cli::try_parse_from(["flacon", "-vv", "probe", "-g", "switch-atum", "-n", "3"])
+            .unwrap();
         assert_eq!(cli.verbose, 2);
-        assert!(matches!(cli.command, Command::Probe));
+        let Command::Probe(args) = cli.command else {
+            panic!("应解析为 probe");
+        };
+        assert_eq!(args.groups, ["switch-atum"]);
+        assert_eq!(args.top, 3);
     }
 }
