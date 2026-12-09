@@ -11,6 +11,9 @@ use crate::matcher::{Matcher, Pattern};
 /// Built-in catalog, compiled into the binary.
 const BUILTIN: &str = include_str!("../../../data/platforms.toml");
 
+/// Platform ID that selects every platform in the catalog.
+pub const ALL: &str = "all";
+
 /// Protocol spoken by a group's nodes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -120,16 +123,26 @@ impl Catalog {
         self.platforms.iter().find(|p| p.id == id)
     }
 
-    /// Returns the enabled platforms by ID; fails on an unknown ID.
+    /// Returns the enabled platforms by ID; [`ALL`] selects every platform.
+    /// Fails on an unknown ID.
     pub fn select(&self, ids: &[String]) -> Result<Vec<&Platform>> {
-        ids.iter()
-            .map(|id| {
-                self.platform(id).with_context(|| {
-                    let known: Vec<_> = self.platforms.iter().map(|p| p.id.as_str()).collect();
-                    format!("unknown platform {id:?}; available: {}", known.join(", "))
-                })
-            })
-            .collect()
+        if ids.iter().any(|id| id == ALL) {
+            return Ok(self.platforms.iter().collect());
+        }
+        let mut out: Vec<&Platform> = Vec::with_capacity(ids.len());
+        for id in ids {
+            let p = self.platform(id).with_context(|| {
+                let known: Vec<_> = self.platforms.iter().map(|p| p.id.as_str()).collect();
+                format!(
+                    "unknown platform {id:?}; available: {}, or {ALL}",
+                    known.join(", ")
+                )
+            })?;
+            if !out.iter().any(|q| q.id == p.id) {
+                out.push(p);
+            }
+        }
+        Ok(out)
     }
 
     /// Builds the domain matcher for the given platforms.
@@ -226,6 +239,11 @@ mod tests {
     fn unknown_platform_is_error() {
         let c = Catalog::builtin().unwrap();
         assert!(c.select(&["xbox".into()]).is_err());
+        assert_eq!(c.select(&[ALL.into()]).unwrap().len(), c.platforms.len());
+        assert_eq!(
+            c.select(&["switch".into(), "switch".into()]).unwrap().len(),
+            1
+        );
     }
 
     fn parse(groups: &str) -> Result<Catalog> {

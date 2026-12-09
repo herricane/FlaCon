@@ -40,6 +40,7 @@ cargo build --release
 
 ```
 FlaCon 0.1.0 started, listening on 0.0.0.0:8080
+Platforms: Nintendo Switch
 Acceleration groups: switch-atum, switch-atumn, switch-sun, switch-aqua
 Domain log: /Users/you/Library/Application Support/FlaCon/flacon-domains.log
 
@@ -117,14 +118,14 @@ Domains (by traffic):
 
 | 命令 | 说明 |
 |---|---|
-| `flacon run` | 启动代理，后台测速选点，每 5 秒打印吞吐；Ctrl-C 停止。`--port 8081` 临时换端口（不写入配置） |
-| `flacon probe` | 只测速不启动代理，打印每组节点排名。`-g switch-atum` 只测一组，`-n 20` 显示前 20 名 |
+| `flacon run [平台]` | 启动代理，后台测速选点，每 5 秒打印吞吐；Ctrl-C 停止。平台默认取配置项 `platforms`（Switch）；`flacon run all` 本次加速所有支持的平台。`--port 8081` 临时换端口（不写入配置） |
+| `flacon probe [平台]` | 只测速不启动代理，打印每组节点排名。`-g switch-atum` 只测一组，`-n 20` 显示前 20 名 |
 | `flacon status` | 查看运行中代理的状态（只能在运行 FlaCon 的那台电脑上查），`--json` 输出原始数据。用 `run --port` 临时换过端口时，这里也要加同样的 `--port` |
 | `flacon config show` | 查看所有配置项的当前值，以及配置文件位置 |
 | `flacon config set <项> <值>` | 修改一项并保存，例如 `flacon config set port 8081` |
 | `flacon config get <项>` / `unset <项>` | 读取一项 / 恢复默认值 |
 | `flacon config path` | 显示配置文件路径 |
-| `flacon discover` | 以国内各省/运营商、港日新美等 22 个地区的视角查询各组的 CDN 节点，标出不在内置种子里的新节点。`--write-seeds 文件` 把结果写成种子文件 |
+| `flacon discover [平台]` | 以国内各省/运营商、港日新美等 22 个地区的视角查询各组的 CDN 节点，标出不在内置种子里的新节点。`--write-seeds 文件` 把结果写成种子文件 |
 
 全局参数：`-c <文件>` 使用指定的配置文件，而不是默认位置的那个；`-v` / `-vv` 输出更详细的日志，比如每条连接走了哪个节点。
 
@@ -137,7 +138,17 @@ flacon config show                  # 查看所有配置项、当前值和说明
 flacon config set port 8081         # 改监听端口（Switch 上的端口也要跟着改）
 flacon config set domain_log ""     # 关闭域名日志
 flacon config unset port            # 恢复默认
+flacon config set platforms all     # 默认加速所有支持的平台
 ```
+
+### 加速平台
+
+默认只加速 **Switch**。其它域名照样经过代理，只是不做节点优选。指定平台：
+
+- 只对本次生效：`flacon run switch` 或 `flacon run all`。
+- 设为默认：`flacon config set platforms all`（改回只加速 Switch：`flacon config unset platforms`）。
+
+只启用用得到的平台，启动测速和节点发现会更快。PS4/PS5 支持在计划中，届时用同样的方式选择（`ps`）。
 
 配置保存在用户配置目录下的 `flacon.toml`：
 

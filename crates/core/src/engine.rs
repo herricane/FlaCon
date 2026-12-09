@@ -31,6 +31,7 @@ pub const FAIL_COOLDOWN: Duration = Duration::from_secs(60);
 const REPROBE_DEBOUNCE: Duration = Duration::from_secs(10);
 
 pub struct Engine {
+    platform_names: Vec<String>,
     config: Config,
     groups: Vec<Group>,
     matcher: Matcher,
@@ -98,6 +99,7 @@ impl Engine {
             .iter()
             .flat_map(|p| p.groups.iter().cloned())
             .collect();
+        let platform_names = platforms.iter().map(|p| p.name.clone()).collect();
         let domain_log = config
             .domain_log
             .as_deref()
@@ -105,6 +107,7 @@ impl Engine {
             .transpose()?;
         Ok(Arc::new(Self {
             config,
+            platform_names,
             groups,
             matcher,
             seeds,
@@ -119,6 +122,11 @@ impl Engine {
 
     pub fn config(&self) -> &Config {
         &self.config
+    }
+
+    /// Display names of the enabled platforms.
+    pub fn platform_names(&self) -> &[String] {
+        &self.platform_names
     }
 
     pub fn groups(&self) -> &[Group] {

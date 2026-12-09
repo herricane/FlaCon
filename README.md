@@ -40,6 +40,7 @@ No config file is needed; the defaults listen on port 8080 with the domain log e
 
 ```
 FlaCon 0.1.0 started, listening on 0.0.0.0:8080
+Platforms: Nintendo Switch
 Acceleration groups: switch-atum, switch-atumn, switch-sun, switch-aqua
 Domain log: /Users/you/Library/Application Support/FlaCon/flacon-domains.log
 
@@ -121,14 +122,14 @@ Domains (by traffic):
 
 | Command | Description |
 |---|---|
-| `flacon run` | Start the proxy, probe and select nodes in the background, print throughput every 5 seconds; Ctrl-C stops. `--port 8081` uses another port for this run only (not saved) |
-| `flacon probe` | Probe without starting the proxy and print the node ranking per group. `-g switch-atum` probes one group, `-n 20` shows the top 20 |
+| `flacon run [platform]` | Start the proxy, probe and select nodes in the background, print throughput every 5 seconds; Ctrl-C stops. The platform defaults to the `platforms` setting (Switch); `flacon run all` accelerates every supported platform for this run. `--port 8081` uses another port for this run only (not saved) |
+| `flacon probe [platform]` | Probe without starting the proxy and print the node ranking per group. `-g switch-atum` probes one group, `-n 20` shows the top 20 |
 | `flacon status` | Show the status of the running proxy (only on the computer running FlaCon); `--json` prints the raw data. If you changed the port with `run --port`, pass the same `--port` here |
 | `flacon config show` | Show all settings, their current values, and the config file location |
 | `flacon config set <key> <value>` | Change a setting and save it, e.g. `flacon config set port 8081` |
 | `flacon config get <key>` / `unset <key>` | Read a setting / restore its default |
 | `flacon config path` | Print the config file path |
-| `flacon discover` | Query each group's CDN nodes from the viewpoint of 22 regions (Chinese provinces and ISPs, Hong Kong, Japan, Singapore, US, …) and mark nodes not in the built-in seeds. `--write-seeds <file>` writes the result as a seeds file |
+| `flacon discover [platform]` | Query each group's CDN nodes from the viewpoint of 22 regions (Chinese provinces and ISPs, Hong Kong, Japan, Singapore, US, …) and mark nodes not in the built-in seeds. `--write-seeds <file>` writes the result as a seeds file |
 
 Global options: `-c <file>` uses the given config file instead of the default one; `-v` / `-vv` prints more detailed logs, such as which node each connection used.
 
@@ -141,7 +142,17 @@ flacon config show                  # all settings, current values and descripti
 flacon config set port 8081         # change the listen port (change it on the Switch too)
 flacon config set domain_log ""     # disable the domain log
 flacon config unset port            # restore the default
+flacon config set platforms all     # accelerate every supported platform by default
 ```
+
+### Platforms
+
+FlaCon accelerates the **Switch** by default. Other domains still pass through the proxy, just without node selection. To pick platforms:
+
+- For one run: `flacon run switch` or `flacon run all`.
+- As the default: `flacon config set platforms all` (back to Switch only with `flacon config unset platforms`).
+
+Enabling only the platforms you use makes startup probing and discovery faster. PS4/PS5 support is planned and will be selectable the same way (`ps`).
 
 Settings are stored in `flacon.toml` in the user config directory:
 

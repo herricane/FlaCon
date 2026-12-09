@@ -9,7 +9,9 @@
 # In the console's network settings, set the proxy server to this machine's LAN IP and port 8080.
 listen = "0.0.0.0:8080"
 
-# Enabled platforms (see data/platforms.toml).
+# Platforms to accelerate (see data/platforms.toml), or ["all"] for every platform.
+# Fewer platforms means faster startup probing and discovery.
+# Overridden for a single run by `flacon run <platform>`.
 platforms = ["switch"]
 
 # Custom domain catalog / seeds file; the built-in ones are used when omitted.

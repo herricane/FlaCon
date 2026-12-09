@@ -31,7 +31,7 @@
    - 吞吐测试：Switch CDN 下载需要主机的客户端证书（无证书返回 403），无法主动下载测吞吐。改为**被动吞吐**：统计经优选节点的真实大流量连接（≥ 1MB）的下行速率，目前用于展示，后续可纳入打分。对能公开下载测试对象的平台（如 PS）再考虑主动吞吐测试。
    - 实测：TUN 模式下 TCP 建连由本机协议栈直接应答（约 1ms），TCP RTT 失真；同时记录 TCP 建连与 TLS 握手耗时，以**建连 + 握手总耗时**为主要延迟指标。
 4. **代理**：HTTP/1.1 绝对 URI 转发（keep-alive / chunked / Range）+ CONNECT 隧道；只有命中的加速域名才走优选 IP，其余正常解析直连。
-   - **多平台共存，不需要选模式**：代理按域名分流，Switch 和 PS 的域名互不重叠，同一个 FlaCon 实例可以同时为多台不同主机加速。阶段 3 加入 PS 后，`platforms` 默认启用全部平台；只想测速某个平台时用 `flacon config set platforms switch` 限定（也减少启动测速和节点发现的耗时）。启动横幅按启用的平台分别打印各主机的代理设置路径。
+   - **多平台共存，不需要选模式**：代理按域名分流，Switch 和 PS 的域名互不重叠，同一个 FlaCon 实例可以同时为多台不同主机加速。平台越少，启动测速和节点发现越快，所以 `platforms` 默认只启用 Switch。`flacon run <平台>`（`probe` / `discover` 同样）临时指定本次加速的平台，`all` 表示全部；`flacon config set platforms <平台|all>` 修改默认值。阶段 3 加入 PS 后平台 ID 为 `ps`，启动横幅按启用的平台分别打印各主机的代理设置路径。
 5. **域名发现日志**：记录主机访问过的所有域名，用来实测补全域名池。
 6. **统计**：原子计数器统计吞吐、连接数、按域名流量、切换次数。
 7. **约束**：所有 IO 都有超时；release 体积 < 5MB，内存 < 20MB；代理停止时主机会断网，必须在文档里说明。
@@ -50,7 +50,7 @@ data/         platforms.toml（域名池）、seeds.json（种子 IP）
 | 0 | workspace、release 体积优化、tracing、CI | 能编译出空壳 CLI |
 | 1 | config + matcher + 种子 + TCP/TLS 测速 + selector + 代理 + stats + `run`/`probe` + 域名发现日志 | `curl -x` 命中最优 IP 且证书正常；**Switch 真机下载对比** |
 | 2 | ECS 发现、吞吐测试、定时调度、滞回、故障切换、降级 | `discover` 列出多地区节点；模拟故障能自动切换 |
-| 3 | PS 域名池、SOCKS5 上游、`platforms` 默认启用全部平台 | PS 真机实测 |
+| 3 | PS 域名池（平台 ID `ps`）、SOCKS5 上游 | PS 真机实测 |
 | 4 | Tauri 桌面 GUI | Win/Mac 启停、实时状态 |
 | 5 | uniffi + Android Compose（前台服务） | 真机联调 |
 | 6 | 远程配置 + 镜像、README / 合规声明、打包发布 | GitHub Release |

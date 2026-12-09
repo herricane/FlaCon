@@ -48,7 +48,7 @@ pub const KEYS: &[Key] = &[
     Key {
         name: "platforms",
         kind: Kind::List,
-        help: "Enabled platforms, comma-separated, e.g. switch",
+        help: "Platforms to accelerate, e.g. switch; all for every platform; comma-separated for several",
     },
     Key {
         name: "domain_log",
@@ -204,7 +204,7 @@ impl ConfigFile {
             }
             Kind::List => {
                 let mut arr = Array::new();
-                for s in input.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                for s in split_list(input) {
                     arr.push(s);
                 }
                 (k.name, value(arr))
@@ -222,7 +222,14 @@ impl ConfigFile {
         };
         let backup = self.doc.clone();
         *self.slot(target) = item;
-        if let Err(e) = self.config() {
+        let checked = self.config().and_then(|cfg| {
+            // Platform IDs are checked against the catalog, so typos fail here rather than at `run`
+            if k.name == "platforms" {
+                cfg.load_catalog()?.select(&cfg.platforms)?;
+            }
+            Ok(())
+        });
+        if let Err(e) = checked {
             self.doc = backup;
             return Err(e.context(format!(
                 "setting {name} to {input:?} makes the config invalid"
@@ -287,6 +294,15 @@ impl std::fmt::Display for ConfigFile {
     }
 }
 
+/// Splits a comma-separated list, trimming and lowercasing entries and dropping empty ones.
+pub fn split_list(input: &str) -> Vec<String> {
+    input
+        .split(',')
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -311,10 +327,12 @@ mod tests {
         f.set("discovery.enabled", "off").unwrap();
         assert!(!f.config().unwrap().discovery.enabled);
         assert!(f.set("discovery.enabled", "maybe").is_err());
-        f.set("platforms", "switch, ").unwrap();
+        f.set("platforms", "Switch, ").unwrap();
         let cfg = f.config().unwrap();
         assert_eq!(cfg.probe.rounds, 5);
         assert_eq!(cfg.platforms, ["switch"]);
+        f.set("platforms", "ALL").unwrap();
+        assert_eq!(f.config().unwrap().platforms, ["all"]);
 
         // Invalid values change nothing
         let before = f.to_string();
@@ -324,6 +342,7 @@ mod tests {
         assert!(f.set("probe.rounds", "0").is_err());
         assert!(f.set("probe.rounds", "-1").is_err());
         assert!(f.set("platforms", "").is_err());
+        assert!(f.set("platforms", "xbox").is_err());
         assert!(f.set("nope", "1").is_err());
         assert_eq!(f.to_string(), before);
     }

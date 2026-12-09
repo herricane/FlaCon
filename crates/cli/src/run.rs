@@ -53,6 +53,7 @@ fn print_banner(engine: &Engine, addr: SocketAddr) {
         "FlaCon {} started, listening on {addr}",
         flacon_core::VERSION
     );
+    eprintln!("Platforms: {}", engine.platform_names().join(", "));
     eprintln!("Acceleration groups: {}", groups.join(", "));
     if let Some(log) = engine.domain_log() {
         eprintln!("Domain log: {}", log.path().display());

@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use anyhow::Result;
 use clap::{Args, Parser, Subcommand};
 use flacon_core::config::Config;
+use flacon_core::config_file::split_list;
 use tracing_subscriber::EnvFilter;
 
 mod config_cmd;
@@ -37,6 +38,8 @@ enum Command {
     Probe(ProbeArgs),
     /// Discover CDN edge nodes as seen from many regions and ISPs (DoH + ECS)
     Discover {
+        #[command(flatten)]
+        platform: PlatformArg,
         /// Only query this group (repeatable)
         #[arg(short, long = "group", value_name = "ID")]
         groups: Vec<String>,
@@ -58,8 +61,27 @@ enum Command {
     Config(ConfigCmd),
 }
 
+/// Platform selection shared by run / probe / discover.
+#[derive(Debug, Args)]
+struct PlatformArg {
+    /// Platform to accelerate for this run: switch, or all (comma-separated for several).
+    /// Defaults to the `platforms` setting (switch unless changed with `flacon config set platforms`)
+    #[arg(value_name = "PLATFORM")]
+    platform: Option<String>,
+}
+
+impl PlatformArg {
+    fn apply(&self, config: &mut Config) {
+        if let Some(p) = &self.platform {
+            config.platforms = split_list(p);
+        }
+    }
+}
+
 #[derive(Debug, Args)]
 struct RunArgs {
+    #[command(flatten)]
+    platform: PlatformArg,
     /// Listen port for this run only (not saved; to change it permanently use `flacon config set port <PORT>`)
     #[arg(short, long, conflicts_with = "listen")]
     port: Option<u16>,
@@ -70,6 +92,8 @@ struct RunArgs {
 
 #[derive(Debug, Args)]
 struct ProbeArgs {
+    #[command(flatten)]
+    platform: PlatformArg,
     /// Only probe this group (repeatable); defaults to all groups of the enabled platforms
     #[arg(short, long = "group", value_name = "ID")]
     groups: Vec<String>,
@@ -122,6 +146,7 @@ async fn main() -> Result<()> {
 
     match cli.command {
         Command::Run(args) => {
+            args.platform.apply(&mut config);
             if let Some(port) = args.port {
                 config.listen.set_port(port);
             }
@@ -130,11 +155,18 @@ async fn main() -> Result<()> {
             }
             run::run(config).await
         }
-        Command::Probe(args) => probe::run(&config, &args.groups, args.top).await,
+        Command::Probe(args) => {
+            args.platform.apply(&mut config);
+            probe::run(&config, &args.groups, args.top).await
+        }
         Command::Discover {
+            platform,
             groups,
             write_seeds,
-        } => discover::run(&config, &groups, write_seeds.as_deref()).await,
+        } => {
+            platform.apply(&mut config);
+            discover::run(&config, &groups, write_seeds.as_deref()).await
+        }
         Command::Status { json, port } => {
             if let Some(port) = port {
                 config.listen.set_port(port);
@@ -165,6 +197,32 @@ mod tests {
         };
         assert_eq!(args.groups, ["switch-atum"]);
         assert_eq!(args.top, 3);
+    }
+
+    #[test]
+    fn parses_platform_argument() {
+        let mut config = Config::default();
+        let cli = Cli::try_parse_from(["flacon", "run", "All", "-p", "8888"]).unwrap();
+        let Command::Run(args) = cli.command else {
+            panic!("expected run");
+        };
+        args.platform.apply(&mut config);
+        assert_eq!(config.platforms, ["all"]);
+        assert_eq!(args.port, Some(8888));
+
+        let cli = Cli::try_parse_from(["flacon", "probe", "switch", "-g", "switch-sun"]).unwrap();
+        let Command::Probe(args) = cli.command else {
+            panic!("expected probe");
+        };
+        assert_eq!(args.platform.platform.as_deref(), Some("switch"));
+
+        // Without an argument the setting is kept
+        let cli = Cli::try_parse_from(["flacon", "run"]).unwrap();
+        let Command::Run(args) = cli.command else {
+            panic!("expected run");
+        };
+        args.platform.apply(&mut config);
+        assert_eq!(config.platforms, ["all"]);
     }
 
     #[test]
