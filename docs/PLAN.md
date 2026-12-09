@@ -166,6 +166,6 @@ data/         platforms.toml（域名池）、seeds.json（种子 IP）
 - 有了真机对比数据后，在官网首屏和推广文案中写上实测提升，而不是只写形容词。
 
 ## 决定
-- **不做** macOS 签名公证、Windows 代码签名（不想花钱）。首次打开的提示在 README 和官网里写清楚。
+- **不做** macOS 签名公证、Windows 代码签名。首次打开的提示在 README 和官网里写清楚。
 - **暂不做**反馈渠道（邮箱 / 群）。官网先只链接 GitHub Issues。
 - 官网访问统计用 Cloudflare Web Analytics。
