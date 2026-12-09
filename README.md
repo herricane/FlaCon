@@ -2,7 +2,7 @@
   <img src="crates/gui/app-icon.png" width="112" alt="FlaCon icon">
   <h1>FlaCon</h1>
   <p><b>Faster game console downloads, using the fastest official CDN node near you.<br>Runs entirely on your own computer.</b></p>
-  <p>English · <a href="README.zh-CN.md">简体中文</a></p>
+  <p><a href="https://flacon.top"><b>flacon.top</b></a> · English · <a href="README.zh-CN.md">简体中文</a></p>
   <a href="https://github.com/herricane/FlaCon/releases"><img src="https://img.shields.io/github/v/release/herricane/FlaCon?include_prereleases&label=version&style=flat-square" alt="Version"></a>
   <a href="https://github.com/herricane/FlaCon/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/herricane/FlaCon/ci.yml?branch=main&label=CI&style=flat-square" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" alt="License"></a>
@@ -30,7 +30,7 @@ You need a computer (macOS, Windows or Linux) on the **same local network** as t
 
 ### 1. Install
 
-Download the desktop app from [Releases](https://github.com/herricane/FlaCon/releases):
+Download the desktop app from [flacon.top](https://flacon.top) or [Releases](https://github.com/herricane/FlaCon/releases):
 
 | System | File | First launch |
 |---|---|---|

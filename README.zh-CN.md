@@ -2,7 +2,7 @@
   <img src="crates/gui/app-icon.png" width="112" alt="FlaCon 图标">
   <h1>FlaCon</h1>
   <p><b>用离你最快的官方 CDN 节点，加速游戏主机下载。<br>完全在你自己的电脑上运行。</b></p>
-  <p><a href="README.md">English</a> · 简体中文</p>
+  <p><a href="https://flacon.top"><b>flacon.top</b></a> · <a href="README.md">English</a> · 简体中文</p>
   <a href="https://github.com/herricane/FlaCon/releases"><img src="https://img.shields.io/github/v/release/herricane/FlaCon?include_prereleases&label=version&style=flat-square" alt="版本"></a>
   <a href="https://github.com/herricane/FlaCon/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/herricane/FlaCon/ci.yml?branch=main&label=CI&style=flat-square" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" alt="许可证"></a>
@@ -30,7 +30,7 @@
 
 ### 1. 安装
 
-从 [Releases](https://github.com/herricane/FlaCon/releases) 下载桌面版：
+从官网 [flacon.top](https://flacon.top) 或 [Releases](https://github.com/herricane/FlaCon/releases) 下载桌面版：
 
 | 系统 | 文件 | 第一次打开 |
 |---|---|---|
