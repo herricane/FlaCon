@@ -75,6 +75,17 @@ jobs:
           print(open("site/update/latest.json").read())
           EOF
 
+      - name: Version the asset URLs
+        # flacon.top's zone caches .js and .css for hours whatever Pages sends, and a stale
+        # release.js links to installers the deploy has replaced. index.html isn't cached, so give
+        # each asset a content hash in its URL there.
+        run: |
+          for f in style.css release.js main.js; do
+            v=$(sha256sum "site/$f" | cut -c1-10)
+            sed -i "s|\"$f\"|\"$f?v=$v\"|" site/index.html
+          done
+          grep -nE 'style.css|release.js|main.js' site/index.html
+
       - name: Deploy to Cloudflare Pages
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then

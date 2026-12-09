@@ -1,12 +1,5 @@
-# Cloudflare Pages headers.
-# release.js names the current installers in /dl/, and each deploy replaces them, so a stale copy
-# links to files that are gone. Scripts and styles revalidate (cheap, by ETag) so they stay in step.
-/release.js
-  Cache-Control: no-cache
-/main.js
-  Cache-Control: no-cache
-/style.css
-  Cache-Control: no-cache
+# Cloudflare Pages headers. (Scripts and styles are cache-busted in website.yml instead: the
+# flacon.top zone overrides their Cache-Control.)
 
 # The desktop app on Linux reads the update manifest from its webview: a cross-origin request.
 /update/*
