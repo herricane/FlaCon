@@ -54,7 +54,7 @@ fn print_banner(engine: &Engine, addr: SocketAddr) {
     }
     eprintln!();
     eprintln!(
-        "在 Switch 上设置：系统设置 → 互联网 → 互联网设置 → 选择当前网络 → 更改设置 → 代理服务器设置"
+        "在 Switch 上设置：设置 → 互联网 → 互联网设置 → 选择当前网络 → 更改设置 → 代理服务器设置"
     );
     eprintln!(
         "  代理服务器：启用    服务器：{host}    端口：{}    认证：不使用",

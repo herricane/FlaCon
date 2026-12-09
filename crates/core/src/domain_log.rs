@@ -18,13 +18,15 @@ pub struct DomainLog {
 
 impl DomainLog {
     pub fn open(path: &Path) -> Result<Self> {
+        // 转成绝对路径，启动时打印出来用户才知道文件在哪
+        let path = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
         let file = OpenOptions::new()
             .create(true)
             .append(true)
-            .open(path)
+            .open(&path)
             .with_context(|| format!("无法打开域名日志 {}", path.display()))?;
         Ok(Self {
-            path: path.to_owned(),
+            path,
             inner: Mutex::new((file, HashSet::new())),
         })
     }
