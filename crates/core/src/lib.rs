@@ -5,6 +5,8 @@ pub mod catalog;
 pub mod certs;
 pub mod config;
 pub mod config_file;
+pub mod discovery;
+pub mod doh;
 pub mod domain_log;
 pub mod engine;
 pub mod matcher;

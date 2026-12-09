@@ -1,12 +1,13 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 use clap::{Args, Parser, Subcommand};
 use flacon_core::config::Config;
 use tracing_subscriber::EnvFilter;
 
 mod config_cmd;
+mod discover;
 mod fmt;
 mod probe;
 mod run;
@@ -34,8 +35,15 @@ enum Command {
     Run(RunArgs),
     /// 对候选节点测速并输出排名
     Probe(ProbeArgs),
-    /// 通过 DNS（ECS）发现各地区的 CDN 边缘节点
-    Discover,
+    /// 以各地区、各运营商的视角（DoH + ECS）发现 CDN 边缘节点
+    Discover {
+        /// 只查指定的组（可重复）
+        #[arg(short, long = "group", value_name = "ID")]
+        groups: Vec<String>,
+        /// 把发现的节点写成种子文件（seeds.json 格式）
+        #[arg(long, value_name = "FILE")]
+        write_seeds: Option<PathBuf>,
+    },
     /// 查看运行中代理的状态与统计（仅本机）
     Status {
         /// 输出原始 JSON
@@ -123,7 +131,10 @@ async fn main() -> Result<()> {
             run::run(config).await
         }
         Command::Probe(args) => probe::run(&config, &args.groups, args.top).await,
-        Command::Discover => bail!("`discover` 尚未实现（阶段 2）"),
+        Command::Discover {
+            groups,
+            write_seeds,
+        } => discover::run(&config, &groups, write_seeds.as_deref()).await,
         Command::Status { json, port } => {
             if let Some(port) = port {
                 config.listen.set_port(port);

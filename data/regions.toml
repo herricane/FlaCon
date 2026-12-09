@@ -1,0 +1,92 @@
+# 节点发现用的地区网段（EDNS Client Subnet）。
+#
+# 发现时以每个网段的"视角"向 DoH 解析器查询加速域名，CDN 会按网段返回就近的边缘节点，
+# 从而收集到各地区、各运营商的候选 IP。网段只需落在对应运营商/地区即可，不必精确。
+
+[[regions]]
+name = "上海电信"
+subnet = "58.32.0.0/24"
+
+[[regions]]
+name = "上海电信 2"
+subnet = "180.160.0.0/24"
+
+[[regions]]
+name = "广东电信"
+subnet = "202.96.128.0/24"
+
+[[regions]]
+name = "四川电信"
+subnet = "61.139.2.0/24"
+
+[[regions]]
+name = "河南电信"
+subnet = "222.88.0.0/24"
+
+[[regions]]
+name = "陕西电信"
+subnet = "1.80.0.0/24"
+
+[[regions]]
+name = "北京联通"
+subnet = "123.112.0.0/24"
+
+[[regions]]
+name = "山东联通"
+subnet = "112.224.0.0/24"
+
+[[regions]]
+name = "江苏联通"
+subnet = "58.240.0.0/24"
+
+[[regions]]
+name = "上海联通"
+subnet = "211.95.0.0/24"
+
+[[regions]]
+name = "中国移动"
+subnet = "112.0.0.0/24"
+
+[[regions]]
+name = "中国移动 2"
+subnet = "117.136.0.0/24"
+
+[[regions]]
+name = "山东移动"
+subnet = "120.192.0.0/24"
+
+[[regions]]
+name = "上海移动"
+subnet = "183.192.0.0/24"
+
+[[regions]]
+name = "中国移动 3"
+subnet = "223.104.0.0/24"
+
+[[regions]]
+name = "教育网"
+subnet = "202.112.0.0/24"
+
+[[regions]]
+name = "香港 HKBN"
+subnet = "1.64.0.0/24"
+
+[[regions]]
+name = "香港 PCCW"
+subnet = "203.198.0.0/24"
+
+[[regions]]
+name = "日本 SoftBank"
+subnet = "126.0.0.0/24"
+
+[[regions]]
+name = "日本 NTT"
+subnet = "153.240.0.0/24"
+
+[[regions]]
+name = "新加坡"
+subnet = "116.86.0.0/24"
+
+[[regions]]
+name = "美国"
+subnet = "24.0.0.0/24"
