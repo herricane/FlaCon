@@ -1,7 +1,9 @@
-//! 多地区节点发现：以各地区网段（ECS）的视角通过 DoH 查询加速域名，收集各地的 CDN 边缘节点。
+//! Multi-region discovery: queries the accelerated domains over DoH from the viewpoint of each
+//! region's subnet (ECS) and collects the CDN edge nodes served there.
 //!
-//! 公共解析器会把 ECS 转发给 CDN 的权威 DNS，效果等同于直接带 ECS 查询权威 DNS，
-//! 但不需要自己沿 CNAME 链找权威服务器，也不受明文 DNS 劫持影响。
+//! Public resolvers forward ECS to the CDN's authoritative DNS, which is equivalent to querying
+//! the authoritative servers with ECS directly, without walking the CNAME chain ourselves and
+//! without being affected by plain-DNS hijacking.
 
 use std::collections::HashSet;
 use std::net::IpAddr;
@@ -19,12 +21,12 @@ use crate::net::is_public;
 
 const BUILTIN_REGIONS: &str = include_str!("../../../data/regions.toml");
 
-/// 每个解析器同时进行的查询数上限（并发太高会被限流：连接重置或拒绝）。
+/// Maximum concurrent queries per resolver (too many get rate-limited: resets or refusals).
 const CONCURRENCY_PER_RESOLVER: usize = 4;
-/// 查询失败后重试前的等待。
+/// Delay before retrying a failed query.
 const RETRY_DELAY: Duration = Duration::from_millis(500);
 
-/// 一个发现视角：地区网段。
+/// A discovery viewpoint: a region's subnet.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Region {
@@ -38,35 +40,37 @@ struct RegionsFile {
     regions: Vec<Region>,
 }
 
-/// 内置地区列表。
+/// Built-in region list.
 pub fn builtin_regions() -> Result<Vec<Region>> {
-    let f: RegionsFile = toml::from_str(BUILTIN_REGIONS).context("内置 regions.toml 无效")?;
+    let f: RegionsFile =
+        toml::from_str(BUILTIN_REGIONS).context("built-in regions.toml is invalid")?;
     Ok(f.regions)
 }
 
-/// 某个视角下的查询结果。
+/// Query result from one viewpoint.
 #[derive(Debug, Clone)]
 pub struct Sighting {
-    /// 地区名；None 表示不带 ECS（解析器自身视角）。
+    /// Region name; None means no ECS (the resolver's own viewpoint).
     pub region: Option<String>,
     pub resolver: &'static str,
     pub ips: Vec<IpAddr>,
     pub error: Option<String>,
 }
 
-/// 一个组的发现结果。
+/// Discovery result for one group.
 #[derive(Debug, Clone)]
 pub struct GroupDiscovery {
     pub group: String,
     pub host: String,
-    /// 观察到的 CNAME 链（取第一个成功的查询）。
+    /// Observed CNAME chain (from the first successful query).
     pub cnames: Vec<String>,
     pub sightings: Vec<Sighting>,
-    /// 去重后的公网 IP，按首次出现顺序。
+    /// Deduplicated public IPs, in order of first appearance.
     pub ips: Vec<IpAddr>,
 }
 
-/// 对一个组做发现：每个解析器 ×（不带 ECS + 每个地区网段）。查询失败不算错误，记在结果里。
+/// Discovers one group: each resolver × (no ECS + each region subnet). Failed queries are
+/// recorded in the result rather than returned as errors.
 pub async fn discover_group(
     client: &doh::Client,
     group: &Group,
@@ -90,7 +94,7 @@ pub async fn discover_group(
                 let ecs = region.as_ref().map(|(_, s)| s.as_str());
                 let mut res = client.query(resolver, &host, ecs).await;
                 if res.is_err() {
-                    // 解析器偶尔限流（连接重置/拒绝）或临时 SERVFAIL，稍等重试一次
+                    // Resolvers occasionally rate-limit (reset/refuse) or SERVFAIL transiently; wait and retry once
                     tokio::time::sleep(RETRY_DELAY).await;
                     res = client.query(resolver, &host, ecs).await;
                 }
@@ -144,7 +148,7 @@ pub async fn discover_group(
     out
 }
 
-/// 依次对多个组做发现。
+/// Discovers several groups in turn.
 pub async fn discover(
     groups: &[Group],
     regions: &[Region],
@@ -168,13 +172,16 @@ mod tests {
         let regions = builtin_regions().unwrap();
         assert!(regions.len() >= 10);
         for r in &regions {
-            let (net, len) = r.subnet.split_once('/').expect("网段需带前缀长度");
+            let (net, len) = r
+                .subnet
+                .split_once('/')
+                .expect("subnet needs a prefix length");
             net.parse::<IpAddr>().unwrap();
             assert!(len.parse::<u8>().unwrap() <= 32);
         }
     }
 
-    /// 真实网络测试：默认忽略，`cargo test -- --ignored` 运行。
+    /// Real-network test: ignored by default, run with `cargo test -- --ignored`.
     #[tokio::test]
     #[ignore]
     async fn real_discovery() {

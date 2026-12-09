@@ -1,40 +1,43 @@
-# FlaCon 配置参考。一般不需要手动编辑配置文件，用命令修改即可：
-#   flacon config show              查看所有配置项和配置文件位置
-#   flacon config set port 8888     修改一项
-#   flacon config unset port        恢复默认
-# 也可以把本文件复制到别处修改，再用 `flacon -c <文件> run` 指定。
-# 下面写的都是默认值，字段都可省略。
+# FlaCon configuration reference. You normally don't need to edit the config file; use commands instead:
+#   flacon config show              show all settings and the config file location
+#   flacon config set port 8888     change a setting
+#   flacon config unset port        restore the default
+# You can also copy this file elsewhere, edit it, and run it with `flacon -c <FILE> run`.
+# All values below are the defaults, and every field is optional.
 
-# 代理监听地址。主机通过局域网连过来，所以默认监听所有网卡；
-# 在主机的网络设置里把"代理服务器"设为本机局域网 IP、端口 8080。
+# Proxy listen address. Consoles connect over the LAN, so by default it listens on all interfaces.
+# In the console's network settings, set the proxy server to this machine's LAN IP and port 8080.
 listen = "0.0.0.0:8080"
 
-# 启用的平台（见 data/platforms.toml）。
+# Enabled platforms (see data/platforms.toml).
 platforms = ["switch"]
 
-# 自定义域名池 / 种子文件；省略则用内置的。相对路径相对于本文件所在目录。
+# Custom domain catalog / seeds file; the built-in ones are used when omitted.
+# Relative paths are relative to this file's directory.
 # catalog = "platforms.toml"
 # seeds = "seeds.json"
 
-# 域名发现日志：记录主机经代理访问过的所有域名，用于补全域名池。默认开启。
-# 相对路径相对于本文件所在目录，即日志和配置文件放在一起；启动时会打印完整路径。
-# 设为空字符串 "" 则不记录。
+# Domain log: records every domain the console visits through the proxy, used to complete the
+# domain catalog. On by default. A relative path is relative to this file's directory, so the
+# log sits next to the config file; the full path is printed at startup.
+# Set to an empty string "" to disable it.
 domain_log = "flacon-domains.log"
 
 [probe]
-# 单次 TCP/TLS 探测超时（毫秒）
+# Timeout of a single TCP/TLS probe (milliseconds)
 timeout_ms = 3000
-# 每个候选 IP 探测几轮
+# Probe rounds per candidate IP
 rounds = 3
-# 同时探测的连接数上限
+# Maximum concurrent probe connections
 concurrency = 32
-# 运行期间每隔多少秒重新测速（至少 60）
+# Re-probe interval while running, in seconds (at least 60)
 interval_secs = 600
-# 滞回：新的最优节点要比当前主节点快这么多百分比才切换，防止来回切换
+# Hysteresis: the new best node must be this many percent faster than the current primary
+# before switching, to avoid flapping
 switch_percent = 20
 
 [discovery]
-# 运行期间是否通过 DoH + ECS 自动发现各地区的节点
+# Discover nodes in other regions via DoH + ECS while running
 enabled = true
-# 每隔多少秒重新发现（至少 600）
+# Re-discovery interval in seconds (at least 600)
 interval_secs = 21600

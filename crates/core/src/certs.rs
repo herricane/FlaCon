@@ -1,13 +1,13 @@
-//! 内置 CA 证书（PEM）。用于校验厂商私有 CA 签发的 CDN 证书。
+//! Bundled CA certificates (PEM), used to verify CDN certificates issued by vendors' private CAs.
 
-/// 任天堂私有根 CA，Switch CDN（*.hac.lp1.d4c.nintendo.net 等）证书由其签发。
-/// SHA-256 指纹：58:05:4C:AA:85:DA:74:B2:B9:F3:40:7B:17:BB:84:28:04:0E:46:A9:15:9A:1A:FB:9F:58:CA:DA:C2:76:42:C0
+/// Nintendo's private root CA, which issues the Switch CDN certificates (*.hac.lp1.d4c.nintendo.net etc.).
+/// SHA-256 fingerprint: 58:05:4C:AA:85:DA:74:B2:B9:F3:40:7B:17:BB:84:28:04:0E:46:A9:15:9A:1A:FB:9F:58:CA:DA:C2:76:42:C0
 const NINTENDO_CLASS2_G3: &str = include_str!("../../../data/certs/nintendo-class2-g3.pem");
 
-/// 所有内置 CA：(名称, PEM)。名称供 platforms.toml 的 `tls_ca` 字段引用。
+/// All bundled CAs as (name, PEM). The name is referenced by `tls_ca` in platforms.toml.
 pub const BUILTIN: &[(&str, &str)] = &[("nintendo-class2-g3", NINTENDO_CLASS2_G3)];
 
-/// 按名称查内置 CA 的 PEM。
+/// Looks up a bundled CA's PEM by name.
 pub fn builtin_pem(name: &str) -> Option<&'static str> {
     BUILTIN
         .iter()

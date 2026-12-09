@@ -1,20 +1,20 @@
-//! 域名匹配：判断主机访问的域名是否属于某个加速组。
+//! Domain matching: decides which group, if any, a requested domain belongs to.
 
 use std::collections::HashMap;
 
 use anyhow::{Result, bail};
 
-/// 解析后的域名规则。
+/// A parsed domain rule.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pattern {
-    /// 精确匹配 `a.b.c`。
+    /// Matches exactly `a.b.c`.
     Exact(String),
-    /// `*.b.c`：匹配 `b.c` 的任意子域，不含 `b.c` 本身。存的是 `b.c`。
+    /// `*.b.c`: matches any subdomain of `b.c`, but not `b.c` itself. Stores `b.c`.
     Subdomains(String),
 }
 
 impl Pattern {
-    /// 解析一条规则：转小写、去掉末尾的点，并检查格式。
+    /// Parses a rule: lowercases it, strips a trailing dot and validates the format.
     pub fn parse(raw: &str) -> Result<Self> {
         let s = normalize(raw);
         let (wild, base) = match s.strip_prefix("*.") {
@@ -22,7 +22,7 @@ impl Pattern {
             None => (false, s.as_str()),
         };
         if base.is_empty() || base.contains('*') {
-            bail!("域名规则无效：{raw:?}（通配符只能以 \"*.\" 开头）");
+            bail!("invalid domain rule {raw:?} (a wildcard must be a leading \"*.\")");
         }
         for label in base.split('.') {
             let ok = !label.is_empty()
@@ -31,7 +31,7 @@ impl Pattern {
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
             if !ok {
-                bail!("域名规则无效：{raw:?}");
+                bail!("invalid domain rule {raw:?}");
             }
         }
         let base = base.to_owned();
@@ -43,21 +43,21 @@ impl Pattern {
     }
 }
 
-/// 统一域名形式：转小写、去掉末尾的点。
+/// Normalizes a domain: lowercase, no trailing dot.
 pub fn normalize(host: &str) -> String {
     host.trim().trim_end_matches('.').to_ascii_lowercase()
 }
 
-/// 域名 → 组 ID 的匹配器。精确规则优先，其次取最长的通配后缀。
+/// Maps domains to group IDs. Exact rules win, then the longest wildcard suffix.
 #[derive(Debug, Default, Clone)]
 pub struct Matcher {
     exact: HashMap<String, String>,
-    /// (后缀 "b.c", 组 ID)，按后缀长度从长到短排序。
+    /// (suffix "b.c", group ID), sorted by suffix length, longest first.
     subdomains: Vec<(String, String)>,
 }
 
 impl Matcher {
-    /// 由 (规则, 组 ID) 构建。同一域名出现在两个组时报错。
+    /// Builds from (rule, group ID) pairs. Fails if a domain appears in two groups.
     pub fn new<'a>(rules: impl IntoIterator<Item = (&'a Pattern, &'a str)>) -> Result<Self> {
         let mut m = Matcher::default();
         for (pattern, group) in rules {
@@ -76,7 +76,7 @@ impl Matcher {
                 }
             };
             if let Some(prev) = prev {
-                bail!("域名 {key:?} 同时属于组 {prev:?} 和 {group:?}");
+                bail!("domain {key:?} belongs to both group {prev:?} and {group:?}");
             }
         }
         m.subdomains
@@ -84,7 +84,7 @@ impl Matcher {
         Ok(m)
     }
 
-    /// 查域名所属的组 ID；不属于任何组则返回 None（应正常解析直连）。
+    /// Returns the domain's group ID, or None if it belongs to no group (resolve and connect directly).
     pub fn lookup(&self, host: &str) -> Option<&str> {
         let host = normalize(host);
         if let Some(g) = self.exact.get(&host) {
@@ -128,7 +128,7 @@ mod tests {
             Pattern::Subdomains("example.com".into())
         );
         for bad in ["", "*.", "*", "a.*.com", "a..com", "a b.com", "*.*.com"] {
-            assert!(Pattern::parse(bad).is_err(), "{bad:?} 应当无效");
+            assert!(Pattern::parse(bad).is_err(), "{bad:?} should be invalid");
         }
     }
 
@@ -141,10 +141,10 @@ mod tests {
         ]);
         assert_eq!(m.lookup("atum.hac.lp1.d4c.nintendo.net"), Some("atum"));
         assert_eq!(m.lookup("ATUM.hac.lp1.d4c.nintendo.net."), Some("atum"));
-        // 最长后缀优先
+        // The longest suffix wins
         assert_eq!(m.lookup("sun.hac.lp1.d4c.nintendo.net"), Some("d4c"));
         assert_eq!(m.lookup("ctest.cdn.nintendo.net"), Some("any"));
-        // 通配不含本身，也不能只是字符串后缀
+        // A wildcard excludes the domain itself and must match on a label boundary
         assert_eq!(m.lookup("nintendo.net"), None);
         assert_eq!(m.lookup("evilnintendo.net"), None);
         assert_eq!(m.lookup("example.com"), None);

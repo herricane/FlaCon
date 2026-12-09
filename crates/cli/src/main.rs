@@ -13,15 +13,15 @@ mod probe;
 mod run;
 mod status;
 
-/// FlaCon (Flash Console)：为主机下载挑选官方 CDN 的最优节点，经本地 HTTP 代理转发。
+/// FlaCon (Flash Console): picks the best official CDN node for console downloads and routes them through a local HTTP proxy.
 #[derive(Debug, Parser)]
 #[command(name = "flacon", version, about)]
 struct Cli {
-    /// 日志详细程度：-v 为 debug，-vv 为 trace（设置 RUST_LOG 时以其为准）
+    /// Log verbosity: -v for debug, -vv for trace (RUST_LOG takes precedence when set)
     #[arg(short, long, action = clap::ArgAction::Count, global = true)]
     verbose: u8,
 
-    /// 配置文件路径；省略则用默认位置（`flacon config path` 查看）
+    /// Config file path; defaults to the standard location (see `flacon config path`)
     #[arg(short, long, global = true, value_name = "FILE")]
     config: Option<PathBuf>,
 
@@ -31,64 +31,64 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// 启动本地代理（主机将 HTTP 代理指向本机）
+    /// Start the local proxy (point the console's HTTP proxy at this machine)
     Run(RunArgs),
-    /// 对候选节点测速并输出排名
+    /// Probe candidate nodes and print the ranking
     Probe(ProbeArgs),
-    /// 以各地区、各运营商的视角（DoH + ECS）发现 CDN 边缘节点
+    /// Discover CDN edge nodes as seen from many regions and ISPs (DoH + ECS)
     Discover {
-        /// 只查指定的组（可重复）
+        /// Only query this group (repeatable)
         #[arg(short, long = "group", value_name = "ID")]
         groups: Vec<String>,
-        /// 把发现的节点写成种子文件（seeds.json 格式）
+        /// Write the discovered nodes as a seeds file (seeds.json format)
         #[arg(long, value_name = "FILE")]
         write_seeds: Option<PathBuf>,
     },
-    /// 查看运行中代理的状态与统计（仅本机）
+    /// Show status and statistics of the running proxy (local machine only)
     Status {
-        /// 输出原始 JSON
+        /// Print raw JSON
         #[arg(long)]
         json: bool,
-        /// 代理端口（用 `run --port` 临时改过端口时需要指定）
+        /// Proxy port (needed if you started it with `run --port`)
         #[arg(short, long)]
         port: Option<u16>,
     },
-    /// 查看或修改配置（无需手动编辑文件）
+    /// View or change settings (no need to edit the file by hand)
     #[command(subcommand)]
     Config(ConfigCmd),
 }
 
 #[derive(Debug, Args)]
 struct RunArgs {
-    /// 本次使用的监听端口（不写入配置；永久修改用 `flacon config set port <端口>`）
+    /// Listen port for this run only (not saved; to change it permanently use `flacon config set port <PORT>`)
     #[arg(short, long, conflicts_with = "listen")]
     port: Option<u16>,
-    /// 本次使用的监听地址，例如 0.0.0.0:8888（不写入配置）
+    /// Listen address for this run only, e.g. 0.0.0.0:8888 (not saved)
     #[arg(short, long, value_name = "IP:PORT")]
     listen: Option<SocketAddr>,
 }
 
 #[derive(Debug, Args)]
 struct ProbeArgs {
-    /// 只测指定的组（可重复）；省略则测所有启用平台的组
+    /// Only probe this group (repeatable); defaults to all groups of the enabled platforms
     #[arg(short, long = "group", value_name = "ID")]
     groups: Vec<String>,
-    /// 每组显示前几名
+    /// Number of top nodes to show per group
     #[arg(short = 'n', long, default_value_t = 10)]
     top: usize,
 }
 
 #[derive(Debug, Subcommand)]
 enum ConfigCmd {
-    /// 显示所有配置项的当前值（含默认值）和配置文件位置
+    /// Show every setting's current value (including defaults) and the config file location
     Show,
-    /// 显示配置文件路径
+    /// Show the config file path
     Path,
-    /// 读取一项，例如 `flacon config get port`
+    /// Read a setting, e.g. `flacon config get port`
     Get { key: String },
-    /// 修改一项并保存，例如 `flacon config set port 8888`
+    /// Change a setting and save it, e.g. `flacon config set port 8888`
     Set { key: String, value: String },
-    /// 删除一项，恢复默认值，例如 `flacon config unset port`
+    /// Remove a setting to restore its default, e.g. `flacon config unset port`
     Unset { key: String },
 }
 
@@ -110,9 +110,9 @@ fn init_tracing(verbose: u8) {
 async fn main() -> Result<()> {
     let cli = Cli::parse();
     init_tracing(cli.verbose);
-    tracing::debug!(version = flacon_core::VERSION, "flacon 启动");
+    tracing::debug!(version = flacon_core::VERSION, "flacon starting");
 
-    // 显式指定的配置文件必须存在；默认位置没有文件时使用默认配置
+    // An explicitly given config file must exist; a missing file at the default location means defaults
     let explicit = cli.config.is_some();
     let config_path = cli.config.unwrap_or_else(Config::default_path);
     if let Command::Config(cmd) = cli.command {
@@ -141,7 +141,7 @@ async fn main() -> Result<()> {
             }
             status::run(&config, json).await
         }
-        Command::Config(_) => unreachable!("已在上面处理"),
+        Command::Config(_) => unreachable!("handled above"),
     }
 }
 
@@ -161,7 +161,7 @@ mod tests {
             .unwrap();
         assert_eq!(cli.verbose, 2);
         let Command::Probe(args) = cli.command else {
-            panic!("应解析为 probe");
+            panic!("expected probe");
         };
         assert_eq!(args.groups, ["switch-atum"]);
         assert_eq!(args.top, 3);
@@ -181,7 +181,7 @@ mod tests {
 
         let cli = Cli::try_parse_from(["flacon", "config", "set", "domain_log", ""]).unwrap();
         let Command::Config(ConfigCmd::Set { key, value }) = cli.command else {
-            panic!("应解析为 config set");
+            panic!("expected config set");
         };
         assert_eq!((key.as_str(), value.as_str()), ("domain_log", ""));
     }

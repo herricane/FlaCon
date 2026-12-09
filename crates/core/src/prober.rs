@@ -1,4 +1,5 @@
-//! 测速：对候选 IP 做 TCP 建连 + TLS 握手（或明文 HTTP HEAD），记录耗时与失败。
+//! Probing: TCP connect + TLS handshake (or a plain HTTP HEAD) against candidate IPs,
+//! recording timings and failures.
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -17,14 +18,14 @@ use crate::catalog::Group;
 use crate::config::ProbeConfig;
 use crate::tls;
 
-/// 一个加速组的测速目标。
+/// The probe target of a group.
 #[derive(Clone)]
 pub struct Target {
     pub group: String,
     /// SNI / Host。
     pub host: String,
     pub port: u16,
-    /// Some：做 TLS 握手并校验证书；None：明文 HTTP，发 HEAD 请求。
+    /// Some: do a TLS handshake and verify the certificate; None: plain HTTP, send a HEAD request.
     pub tls: Option<Arc<ClientConfig>>,
 }
 
@@ -44,12 +45,12 @@ impl Target {
     }
 }
 
-/// 一次成功探测的耗时。
+/// Timings of one successful probe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Sample {
-    /// TCP 建连耗时。
+    /// TCP connect time.
     pub connect: Duration,
-    /// TLS 握手耗时；明文 HTTP 时为收到响应首行的耗时。
+    /// TLS handshake time; for plain HTTP, the time until the response's first bytes.
     pub handshake: Duration,
 }
 
@@ -59,7 +60,7 @@ impl Sample {
     }
 }
 
-/// 一个 IP 的多轮探测结果。
+/// Results of several probe rounds against one IP.
 #[derive(Debug, Clone)]
 pub struct ProbeResult {
     pub ip: IpAddr,
@@ -82,7 +83,7 @@ impl ProbeResult {
         self.samples.len() as u32 + self.failures
     }
 
-    /// 失败率（0.0 ~ 1.0）；没有探测过时为 1.0。
+    /// Failure rate (0.0 to 1.0); 1.0 if never probed.
     pub fn loss(&self) -> f64 {
         match self.attempts() {
             0 => 1.0,
@@ -90,7 +91,7 @@ impl ProbeResult {
         }
     }
 
-    /// 某项耗时的中位数；没有成功样本时为 None。
+    /// Median of a timing; None without successful samples.
     pub fn median_by(&self, f: impl Fn(&Sample) -> Duration) -> Option<Duration> {
         let mut v: Vec<_> = self.samples.iter().map(f).collect();
         if v.is_empty() {
@@ -105,23 +106,25 @@ impl ProbeResult {
         })
     }
 
-    /// 主要延迟指标：建连 + 握手总耗时的中位数。
+    /// Main latency metric: median of connect + handshake time.
     pub fn latency(&self) -> Option<Duration> {
         self.median_by(Sample::total)
     }
 }
 
-/// 对单个 IP 探测一次，整个过程受 `timeout` 限制。
+/// Probes one IP once; the whole probe is bounded by `timeout`.
 pub async fn probe_once(target: &Target, ip: IpAddr, timeout: Duration) -> Result<Sample> {
     tokio::time::timeout(timeout, probe_inner(target, ip))
         .await
-        .map_err(|_| anyhow!("超时（{} ms）", timeout.as_millis()))?
+        .map_err(|_| anyhow!("timed out ({} ms)", timeout.as_millis()))?
 }
 
 async fn probe_inner(target: &Target, ip: IpAddr) -> Result<Sample> {
     let addr = SocketAddr::new(ip, target.port);
     let start = Instant::now();
-    let mut tcp = TcpStream::connect(addr).await.context("TCP 连接失败")?;
+    let mut tcp = TcpStream::connect(addr)
+        .await
+        .context("TCP connect failed")?;
     let connect = start.elapsed();
     tcp.set_nodelay(true).ok();
 
@@ -129,11 +132,11 @@ async fn probe_inner(target: &Target, ip: IpAddr) -> Result<Sample> {
     match &target.tls {
         Some(config) => {
             let name = ServerName::try_from(target.host.clone())
-                .with_context(|| format!("无效的 SNI {:?}", target.host))?;
+                .with_context(|| format!("invalid SNI {:?}", target.host))?;
             TlsConnector::from(config.clone())
                 .connect(name, tcp)
                 .await
-                .context("TLS 握手失败")?;
+                .context("TLS handshake failed")?;
         }
         None => {
             let req = format!(
@@ -143,18 +146,21 @@ async fn probe_inner(target: &Target, ip: IpAddr) -> Result<Sample> {
             );
             tcp.write_all(req.as_bytes())
                 .await
-                .context("发送 HEAD 失败")?;
+                .context("failed to send HEAD")?;
             let mut buf = [0u8; 16];
             let mut got = 0;
             while got < 5 {
-                let n = tcp.read(&mut buf[got..]).await.context("读取响应失败")?;
+                let n = tcp
+                    .read(&mut buf[got..])
+                    .await
+                    .context("failed to read response")?;
                 if n == 0 {
-                    bail!("连接被关闭，未收到 HTTP 响应");
+                    bail!("connection closed before an HTTP response");
                 }
                 got += n;
             }
             if !buf.starts_with(b"HTTP/") {
-                bail!("响应不是 HTTP");
+                bail!("response is not HTTP");
             }
         }
     }
@@ -164,7 +170,8 @@ async fn probe_inner(target: &Target, ip: IpAddr) -> Result<Sample> {
     })
 }
 
-/// 对一组 IP 各探测 `rounds` 轮，并发数受 `concurrency` 限制。返回顺序与输入一致。
+/// Probes each IP `rounds` times, with at most `concurrency` probes in flight. Results are in
+/// input order.
 pub async fn probe_ips(target: &Target, ips: &[IpAddr], cfg: &ProbeConfig) -> Vec<ProbeResult> {
     let timeout = Duration::from_millis(cfg.timeout_ms);
     let sem = Arc::new(Semaphore::new(cfg.concurrency));
@@ -175,7 +182,7 @@ pub async fn probe_ips(target: &Target, ips: &[IpAddr], cfg: &ProbeConfig) -> Ve
         set.spawn(async move {
             let mut res = ProbeResult::new(ip);
             for _ in 0..rounds {
-                // 信号量不会被关闭，acquire 不会失败
+                // The semaphore is never closed, so acquire cannot fail
                 let Ok(_permit) = sem.acquire().await else {
                     break;
                 };
@@ -187,7 +194,7 @@ pub async fn probe_ips(target: &Target, ips: &[IpAddr], cfg: &ProbeConfig) -> Ve
                     }
                 }
             }
-            tracing::trace!(group = %target.group, %ip, ok = res.samples.len(), fail = res.failures, "探测完成");
+            tracing::trace!(group = %target.group, %ip, ok = res.samples.len(), fail = res.failures, "probe done");
             (idx, res)
         });
     }
@@ -195,7 +202,7 @@ pub async fn probe_ips(target: &Target, ips: &[IpAddr], cfg: &ProbeConfig) -> Ve
     while let Some(joined) = set.join_next().await {
         match joined {
             Ok((idx, res)) => out[idx] = Some(res),
-            Err(e) => tracing::error!("探测任务异常退出：{e}"),
+            Err(e) => tracing::error!("probe task died: {e}"),
         }
     }
     out.into_iter()
@@ -203,7 +210,7 @@ pub async fn probe_ips(target: &Target, ips: &[IpAddr], cfg: &ProbeConfig) -> Ve
         .map(|(r, &ip)| {
             r.unwrap_or_else(|| ProbeResult {
                 failures: 1,
-                last_error: Some("探测任务异常退出".into()),
+                last_error: Some("probe task died".into()),
                 ..ProbeResult::new(ip)
             })
         })
@@ -284,19 +291,19 @@ mod tests {
 
     #[tokio::test]
     async fn refused_and_timeout_count_as_failures() {
-        // 绑定后立即释放，得到一个大概率无人监听的端口
+        // Bind and release immediately to get a port that is most likely unused
         let port = {
             let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
             l.local_addr().unwrap().port()
         };
         let ip: IpAddr = "127.0.0.1".parse().unwrap();
-        // Windows 对被拒绝的连接会重试约 2 秒，所以给足超时，让它以"连接失败"结束
+        // Windows retries refused connections for about 2s, so allow enough time to end in "connect failed"
         let err = probe_once(&http_target(port), ip, ms(5000))
             .await
             .unwrap_err();
-        assert!(format!("{err:#}").contains("TCP 连接失败"), "{err:#}");
+        assert!(format!("{err:#}").contains("TCP connect failed"), "{err:#}");
 
-        // 接受连接但从不响应 → 超时
+        // Accepts but never responds → timeout
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(async move {
@@ -308,6 +315,6 @@ mod tests {
         let err = probe_once(&http_target(port), ip, ms(200))
             .await
             .unwrap_err();
-        assert!(format!("{err:#}").contains("超时"));
+        assert!(format!("{err:#}").contains("timed out"));
     }
 }

@@ -1,6 +1,6 @@
 [package]
 name = "flacon-cli"
-description = "FlaCon 命令行：主机下载加速（官方 CDN 选路 + 本地 HTTP 代理）"
+description = "FlaCon CLI: console download accelerator (official CDN node selection + local HTTP proxy)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

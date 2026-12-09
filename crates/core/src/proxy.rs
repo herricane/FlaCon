@@ -1,7 +1,8 @@
-//! 本地 HTTP 代理：CONNECT 隧道透传 + 明文 HTTP 绝对 URI 转发。
+//! Local HTTP proxy: CONNECT tunnel pass-through plus absolute-URI forwarding for plain HTTP.
 //!
-//! 只选路，不解密、不篡改：CONNECT 隧道里的字节原样转发；明文 HTTP 只改写请求行
-//! （绝对 URI → 路径）并去掉逐跳头。命中加速域名的连接走优选节点，其余正常解析直连。
+//! Routing only, no decryption or tampering: bytes inside a CONNECT tunnel are relayed as-is; for plain
+//! HTTP only the request line is rewritten (absolute URI → path) and hop-by-hop headers are removed.
+//! Connections to accelerated domains go to the selected nodes; everything else resolves and connects normally.
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -19,22 +20,22 @@ use crate::net::is_public;
 use crate::stats::{RouteKind, Stats};
 use crate::upstream;
 
-/// 请求头最大长度。
+/// Maximum size of the request head.
 const MAX_HEAD: usize = 64 * 1024;
-/// 读取请求头的超时。
+/// Timeout for reading the request head.
 const HEAD_TIMEOUT: Duration = Duration::from_secs(15);
-/// 连接上游（每个 IP）的超时。
+/// Timeout for connecting to an upstream (per IP).
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
-/// 隧道两个方向都没有数据超过这么久就断开。
+/// Close a tunnel when neither direction has carried data for this long.
 const IDLE_TIMEOUT: Duration = Duration::from_secs(300);
-/// 同时处理的连接数上限；超过时暂停 accept。
+/// Maximum concurrent connections; accepting pauses above this.
 const MAX_CONNECTIONS: usize = 512;
-/// 转发缓冲区大小（每个方向）。
+/// Relay buffer size (per direction).
 const BUF_SIZE: usize = 16 * 1024;
-/// 状态接口路径（仅本机可访问）。
+/// Path of the status endpoint (loopback only).
 pub const STATUS_PATH: &str = "/flacon/status";
 
-/// 在已绑定的监听器上持续接受连接。只接受局域网 / 本机客户端。
+/// Accepts connections on a bound listener forever. Only LAN / loopback clients are accepted.
 pub async fn serve(engine: Arc<Engine>, listener: TcpListener) -> Result<()> {
     let limit = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     loop {
@@ -42,21 +43,21 @@ pub async fn serve(engine: Arc<Engine>, listener: TcpListener) -> Result<()> {
         let (stream, peer) = match listener.accept().await {
             Ok(x) => x,
             Err(e) => {
-                // 文件描述符耗尽等临时错误：稍等再试，避免空转
-                tracing::warn!("accept 失败：{e}");
+                // Transient errors such as running out of file descriptors: back off briefly instead of spinning
+                tracing::warn!("accept failed: {e}");
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 continue;
             }
         };
         if is_public(peer.ip()) {
-            tracing::warn!(%peer, "拒绝来自公网地址的连接");
+            tracing::warn!(%peer, "rejected connection from a public address");
             continue;
         }
         stream.set_nodelay(true).ok();
         let engine = engine.clone();
         tokio::spawn(async move {
             if let Err(e) = handle(&engine, stream, peer).await {
-                tracing::debug!(%peer, "连接结束：{e:#}");
+                tracing::debug!(%peer, "connection ended: {e:#}");
             }
             drop(permit);
         });
@@ -66,7 +67,7 @@ pub async fn serve(engine: Arc<Engine>, listener: TcpListener) -> Result<()> {
 async fn handle(engine: &Engine, mut client: TcpStream, peer: SocketAddr) -> Result<()> {
     let (head, leftover) = tokio::time::timeout(HEAD_TIMEOUT, read_head(&mut client))
         .await
-        .map_err(|_| anyhow!("读取请求头超时"))??;
+        .map_err(|_| anyhow!("timed out reading the request head"))??;
 
     let mut headers = [httparse::EMPTY_HEADER; 64];
     let mut req = httparse::Request::new(&mut headers);
@@ -75,17 +76,17 @@ async fn handle(engine: &Engine, mut client: TcpStream, peer: SocketAddr) -> Res
             &mut client,
             400,
             "Bad Request",
-            &format!("请求无法解析：{e}\n"),
+            &format!("malformed request: {e}\n"),
         )
         .await;
-        bail!("请求无法解析：{e}");
+        bail!("malformed request: {e}");
     }
     let (Some(method), Some(target)) = (req.method, req.path) else {
-        bail!("请求不完整");
+        bail!("incomplete request");
     };
 
     if target.starts_with('/') && !method.eq_ignore_ascii_case("CONNECT") {
-        // 发给代理自身的请求（状态接口等）不计入连接统计
+        // Requests addressed to the proxy itself (status endpoint etc.) are not counted
         return local(engine, client, peer, method, target).await;
     }
     let _conn = engine.stats.connection();
@@ -97,7 +98,7 @@ async fn handle(engine: &Engine, mut client: TcpStream, peer: SocketAddr) -> Res
     }
 }
 
-/// CONNECT 隧道。
+/// CONNECT tunnel.
 async fn tunnel(
     engine: &Engine,
     mut client: TcpStream,
@@ -128,7 +129,8 @@ async fn tunnel(
     Ok(())
 }
 
-/// 明文 HTTP 绝对 URI 转发。每个客户端连接只转发一个请求（发给上游的是 `Connection: close`）。
+/// Absolute-URI forwarding for plain HTTP. Each client connection forwards a single request
+/// (the upstream is sent `Connection: close`).
 async fn forward(
     engine: &Engine,
     mut client: TcpStream,
@@ -143,10 +145,10 @@ async fn forward(
             &mut client,
             400,
             "Bad Request",
-            "只支持 http:// 绝对 URI；HTTPS 请使用 CONNECT\n",
+            "only absolute http:// URIs are supported; use CONNECT for HTTPS\n",
         )
         .await;
-        bail!("不支持的请求目标 {target:?}");
+        bail!("unsupported request target {target:?}");
     };
     let (group, preferred) = engine.route(&host);
     engine.saw_domain(&host, group);
@@ -170,7 +172,7 @@ async fn forward(
     Ok(())
 }
 
-/// 连接结束：按域名、按节点汇总。
+/// Connection finished: record per-domain and per-node stats.
 fn finish(
     engine: &Engine,
     host: &str,
@@ -185,7 +187,7 @@ fn finish(
     }
 }
 
-/// 发往代理自身的请求（origin-form）：状态接口与说明页。
+/// Requests addressed to the proxy itself (origin-form): the status endpoint and an info page.
 async fn local(
     engine: &Engine,
     mut client: TcpStream,
@@ -195,7 +197,13 @@ async fn local(
 ) -> Result<()> {
     if method == "GET" && path == STATUS_PATH {
         if !peer.ip().is_loopback() {
-            respond(&mut client, 403, "Forbidden", "状态接口只允许本机访问\n").await;
+            respond(
+                &mut client,
+                403,
+                "Forbidden",
+                "the status endpoint is only available from this machine\n",
+            )
+            .await;
             return Ok(());
         }
         let body = serde_json::to_string(&engine.status())?;
@@ -212,7 +220,7 @@ async fn local(
             200,
             "OK",
             &format!(
-                "FlaCon {} 代理运行中。请在主机的网络设置中把代理服务器指向本机。\n",
+                "FlaCon {} proxy is running. Point your console's proxy server setting at this machine.\n",
                 crate::VERSION
             ),
         )
@@ -223,8 +231,9 @@ async fn local(
     Ok(())
 }
 
-/// 连接上游并记录路由统计。返回（连接，连到的优选节点 IP；回退或直连时为 None）。
-/// 连不上的优选节点会报告给引擎，触发故障切换。
+/// Connects to the upstream and records routing stats. Returns (stream, the selected node's IP;
+/// None on fallback or direct).
+/// Selected nodes that cannot be reached are reported to the engine, triggering failover.
 async fn open_upstream(
     engine: &Engine,
     host: &str,
@@ -254,32 +263,35 @@ async fn open_upstream(
                 )
             };
             match kind {
-                RouteKind::Accelerated => log("加速"),
+                RouteKind::Accelerated => log("accelerated"),
                 RouteKind::Fallback => {
-                    tracing::info!(%host, upstream = %c.addr, "加速域名回退系统解析（优选节点不可用或尚未测速完成）")
+                    tracing::info!(%host, upstream = %c.addr, "accelerated domain fell back to system DNS (no usable node, or probing not finished yet)")
                 }
-                RouteKind::Direct => log("直连"),
+                RouteKind::Direct => log("direct"),
             }
             let node = (kind == RouteKind::Accelerated).then(|| c.addr.ip());
             Ok((c.stream, node))
         }
         Err(e) => {
             engine.stats.failed();
-            tracing::warn!(%peer, %host, port, "连接上游失败：{e:#}");
+            tracing::warn!(%peer, %host, port, "failed to connect upstream: {e:#}");
             Err(e)
         }
     }
 }
 
-/// 读到请求头结束（`\r\n\r\n`）。返回（请求头，请求头之后已读到的数据）。
+/// Reads up to the end of the request head (`\r\n\r\n`). Returns (head, bytes already read past the head).
 async fn read_head(stream: &mut TcpStream) -> Result<(Vec<u8>, Vec<u8>)> {
     let mut buf = Vec::with_capacity(1024);
     let mut chunk = [0u8; 4096];
     let mut scanned: usize = 0;
     loop {
-        let n = stream.read(&mut chunk).await.context("读取请求失败")?;
+        let n = stream
+            .read(&mut chunk)
+            .await
+            .context("failed to read request")?;
         if n == 0 {
-            bail!("客户端在请求头结束前关闭了连接");
+            bail!("client closed the connection before the end of the request head");
         }
         buf.extend_from_slice(&chunk[..n]);
         if let Some(pos) = find_head_end(&buf[scanned.saturating_sub(3)..]) {
@@ -288,25 +300,25 @@ async fn read_head(stream: &mut TcpStream) -> Result<(Vec<u8>, Vec<u8>)> {
             return Ok((buf, rest));
         }
         if buf.len() > MAX_HEAD {
-            bail!("请求头过长");
+            bail!("request head too large");
         }
         scanned = buf.len();
     }
 }
 
-/// 在 `buf` 中找 `\r\n\r\n`，返回其后一个字节的位置。
+/// Finds `\r\n\r\n` in `buf` and returns the position just after it.
 fn find_head_end(buf: &[u8]) -> Option<usize> {
     buf.windows(4).position(|w| w == b"\r\n\r\n").map(|p| p + 4)
 }
 
-/// 解析 `host:port` / `[v6]:port` / `host`。
+/// Parses `host:port` / `[v6]:port` / `host`.
 fn split_host_port(s: &str, default_port: u16) -> Result<(String, u16)> {
     let (host, port) = if let Some(rest) = s.strip_prefix('[') {
-        let (h, after) = rest.split_once(']').context("IPv6 地址缺少 ]")?;
+        let (h, after) = rest.split_once(']').context("IPv6 address is missing ]")?;
         let port = match after.strip_prefix(':') {
             Some(p) => Some(p),
             None if after.is_empty() => None,
-            None => bail!("无效的地址 {s:?}"),
+            None => bail!("invalid address {s:?}"),
         };
         (h, port)
     } else {
@@ -316,16 +328,16 @@ fn split_host_port(s: &str, default_port: u16) -> Result<(String, u16)> {
         }
     };
     let port = match port {
-        Some(p) => p.parse().with_context(|| format!("无效的端口 {p:?}"))?,
+        Some(p) => p.parse().with_context(|| format!("invalid port {p:?}"))?,
         None => default_port,
     };
     if host.is_empty() {
-        bail!("主机名为空");
+        bail!("empty host name");
     }
     Ok((crate::matcher::normalize(host), port))
 }
 
-/// 解析 `http://host[:port][/path]`，返回（主机，端口，路径）。
+/// Parses `http://host[:port][/path]` and returns (host, port, path).
 fn parse_http_uri(uri: &str) -> Option<(String, u16, &str)> {
     let scheme_end = uri.find("://")?;
     if !uri[..scheme_end].eq_ignore_ascii_case("http") {
@@ -334,16 +346,16 @@ fn parse_http_uri(uri: &str) -> Option<(String, u16, &str)> {
     let rest = &uri[scheme_end + 3..];
     let (authority, path) = match rest.find(['/', '?']) {
         Some(i) if rest.as_bytes()[i] == b'/' => (&rest[..i], &rest[i..]),
-        Some(i) => (&rest[..i], &rest[i..]), // "http://host?x"，路径补 "/"见调用方
+        Some(i) => (&rest[..i], &rest[i..]), // "http://host?x": the caller prepends "/" to the path
         None => (rest, "/"),
     };
-    // 去掉 userinfo
+    // Strip userinfo
     let authority = authority.rsplit_once('@').map_or(authority, |(_, a)| a);
     let (host, port) = split_host_port(authority, 80).ok()?;
     Some((host, port, path))
 }
 
-/// 逐跳头：不转发给上游。
+/// Hop-by-hop headers: not forwarded upstream.
 const HOP_BY_HOP: &[&str] = &[
     "connection",
     "proxy-connection",
@@ -355,7 +367,8 @@ const HOP_BY_HOP: &[&str] = &[
     "upgrade",
 ];
 
-/// 重写请求头：请求行改为路径形式，去掉逐跳头，补 Host，加 `Connection: close`。
+/// Rewrites the request head: origin-form request line, hop-by-hop headers removed, Host added if
+/// missing, and `Connection: close`.
 fn rewrite_head(
     method: &str,
     path: &str,
@@ -368,7 +381,7 @@ fn rewrite_head(
     } else {
         format!("/{path}")
     };
-    // Connection 头里列出的字段也是逐跳的
+    // Headers listed in Connection are hop-by-hop too
     let listed: Vec<String> = req
         .headers
         .iter()
@@ -405,7 +418,7 @@ fn rewrite_head(
     out
 }
 
-/// 回一个简单的文本响应。写失败忽略（客户端可能已断开）。
+/// Sends a simple text response. Write errors are ignored (the client may be gone).
 async fn respond(client: &mut TcpStream, code: u16, reason: &str, body: &str) {
     let resp = format!(
         "HTTP/1.1 {code} {reason}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -414,18 +427,18 @@ async fn respond(client: &mut TcpStream, code: u16, reason: &str, body: &str) {
     let _ = client.write_all(resp.as_bytes()).await;
 }
 
-/// 双向转发，直到两个方向都结束或两边都空闲超过 IDLE_TIMEOUT。返回（上行字节，下行字节）。
-/// 转发结果。
+/// Relays both directions until both finish or both have been idle longer than IDLE_TIMEOUT.
+/// Result of a relay.
 struct Pumped {
     up: u64,
     down: u64,
-    /// 下行从第一个字节到最后一个字节的时长（用于计算真实下载速率）。
+    /// Time from the first to the last downstream byte (used for the real download rate).
     down_active: Duration,
 }
 
 async fn pump(client: TcpStream, upstream: TcpStream, stats: &Stats) -> Pumped {
     let started = Instant::now();
-    let last = AtomicU64::new(0); // 最近一次活动距 started 的毫秒数
+    let last = AtomicU64::new(0); // milliseconds from `started` to the latest activity
     let (cr, cw) = client.into_split();
     let (ur, uw) = upstream.into_split();
     let up = copy_half(cr, uw, started, &last, |n| stats.add_up(n));
@@ -454,7 +467,8 @@ async fn copy_half(
             Ok(Ok(0)) | Ok(Err(_)) => break,
             Ok(Ok(n)) => n,
             Err(_) => {
-                // 本方向空闲；只有另一方向也空闲时才断开（下载时上行长时间没数据是正常的）
+                // This direction is idle; close only if the other one is too (during a download the
+                // upstream direction is normally silent for long stretches)
                 let idle = started.elapsed().as_millis() as u64 - last.load(Relaxed);
                 if idle >= IDLE_TIMEOUT.as_millis() as u64 {
                     break;
@@ -473,7 +487,7 @@ async fn copy_half(
         first_byte.get_or_insert(now);
         last_byte = now;
     }
-    let _ = w.shutdown().await; // 半关闭，把 EOF 传给对端
+    let _ = w.shutdown().await; // half-close: pass EOF on to the peer
     (total, first_byte.map_or(Duration::ZERO, |f| last_byte - f))
 }
 
@@ -534,7 +548,7 @@ mod tests {
         req.parse(raw).unwrap();
         let out = String::from_utf8(rewrite_head("GET", "/", &req, "a.com", 80)).unwrap();
         assert!(out.contains("Host: a.com\r\n"));
-        // "?q" 这类路径补上 "/"
+        // Paths like "?q" get a leading "/"
         let out = String::from_utf8(rewrite_head("GET", "?q", &req, "a.com", 80)).unwrap();
         assert!(out.starts_with("GET /?q HTTP/1.1\r\n"));
     }

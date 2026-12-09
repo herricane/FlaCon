@@ -1,6 +1,6 @@
 [package]
 name = "flacon-core"
-description = "FlaCon 内核：域名匹配、节点发现、测速选路、本地代理"
+description = "FlaCon core: domain matching, node discovery, probing and selection, local proxy"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

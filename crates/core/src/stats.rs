@@ -1,4 +1,4 @@
-//! 统计：原子计数器（全局吞吐、连接数）+ 按域名汇总。
+//! Statistics: atomic counters (global traffic, connections) plus per-domain and per-node totals.
 
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -8,14 +8,15 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-/// 连接走了哪条路。
+/// How a connection was routed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteKind {
-    /// 命中加速组，连到了优选节点。
+    /// Matched a group and reached a selected node.
     Accelerated,
-    /// 命中加速组，但优选节点不可用（或尚未测速完成），回退系统解析。
+    /// Matched a group, but no selected node was usable (or probing had not finished), so it fell back
+    /// to system DNS.
     Fallback,
-    /// 未命中加速组，正常解析直连。
+    /// Matched no group; resolved and connected normally.
     Direct,
 }
 
@@ -35,22 +36,23 @@ pub struct Stats {
     nodes: Mutex<HashMap<IpAddr, NodeStats>>,
 }
 
-/// 被动吞吐统计的门槛：单条连接下行至少这么多字节才计算速率（太小的连接速率不准）。
+/// Threshold for passive throughput: a connection must download at least this many bytes for its
+/// rate to count (rates of small connections are unreliable).
 pub const RATE_MIN_BYTES: u64 = 1024 * 1024;
 
-/// 单个优选节点的统计（来自真实流量，不是测速）。
+/// Stats for one selected node (from real traffic, not probes).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NodeStats {
     pub ip: IpAddr,
     pub group: String,
-    /// 经过该节点的连接数。
+    /// Connections through this node.
     pub connections: u64,
-    /// 连接失败次数。
+    /// Failed connection attempts.
     pub failures: u64,
     pub bytes_down: u64,
-    /// 最近一次大流量连接（下行 ≥ 1MB）的平均下行速率，字节/秒。
+    /// Average download rate of the latest large connection (≥ 1MB down), bytes/second.
     pub last_rate: Option<f64>,
-    /// 观察到的最高下行速率，字节/秒。
+    /// Highest download rate observed, bytes/second.
     pub peak_rate: Option<f64>,
 }
 
@@ -63,7 +65,7 @@ pub struct DomainStats {
     pub bytes_down: u64,
 }
 
-/// 计数器快照。
+/// Snapshot of the counters.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Counters {
     pub uptime_secs: u64,
@@ -74,10 +76,10 @@ pub struct Counters {
     pub connections_failed: u64,
     pub bytes_up: u64,
     pub bytes_down: u64,
-    /// 因连接失败而切换主节点的次数。
+    /// Primary switches caused by connection failures.
     #[serde(default)]
     pub failovers: u64,
-    /// 定时测速后切换主节点的次数（不含首次选点）。
+    /// Primary switches after a periodic re-probe (the first selection is not counted).
     #[serde(default)]
     pub reselects: u64,
 }
@@ -102,7 +104,7 @@ impl Default for Stats {
 }
 
 impl Stats {
-    /// 新连接进入；返回的守卫在连接结束时自动减少活动连接数。
+    /// A new connection; the returned guard decrements the active count when dropped.
     pub fn connection(&self) -> ConnGuard<'_> {
         self.conns_total.fetch_add(1, Relaxed);
         self.conns_active.fetch_add(1, Relaxed);
@@ -144,12 +146,13 @@ impl Stats {
         f(n)
     }
 
-    /// 连接优选节点失败。
+    /// A selected node failed to connect.
     pub fn node_failed(&self, ip: IpAddr, group: &str) {
         self.node(ip, group, |n| n.failures += 1);
     }
 
-    /// 经优选节点的连接结束：`active` 为下行从第一个字节到最后一个字节的时长。
+    /// A connection through a selected node finished; `active` is the time from the first to the last
+    /// downstream byte.
     pub fn node_transfer(&self, ip: IpAddr, group: &str, bytes_down: u64, active: Duration) {
         self.node(ip, group, |n| {
             n.connections += 1;
@@ -163,7 +166,7 @@ impl Stats {
         });
     }
 
-    /// 所有节点统计，按下行流量从多到少排序。
+    /// All node stats, sorted by bytes downloaded, descending.
     pub fn nodes(&self) -> Vec<NodeStats> {
         let map = self.nodes.lock().unwrap_or_else(|e| e.into_inner());
         let mut v: Vec<_> = map.values().cloned().collect();
@@ -179,7 +182,7 @@ impl Stats {
         self.bytes_down.fetch_add(n, Relaxed);
     }
 
-    /// 连接结束时按域名汇总。
+    /// Adds a finished connection to its domain's totals.
     pub fn record_domain(&self, domain: &str, group: Option<&str>, up: u64, down: u64) {
         let mut map = self.domains.lock().unwrap_or_else(|e| e.into_inner());
         let d = map.entry(domain.to_owned()).or_insert_with(|| DomainStats {
@@ -207,7 +210,7 @@ impl Stats {
         }
     }
 
-    /// 按下行流量从多到少排序的域名统计。
+    /// Domain stats, sorted by bytes downloaded, descending.
     pub fn domains(&self) -> Vec<DomainStats> {
         let map = self.domains.lock().unwrap_or_else(|e| e.into_inner());
         let mut v: Vec<_> = map.values().cloned().collect();
@@ -263,7 +266,7 @@ mod tests {
     fn node_rates() {
         let s = Stats::default();
         let ip: IpAddr = "1.2.3.4".parse().unwrap();
-        // 小连接不计速率
+        // Small connections do not count toward the rate
         s.node_transfer(ip, "g", 1000, Duration::from_millis(10));
         assert_eq!(s.nodes()[0].last_rate, None);
         // 10MB / 2s = 5MB/s

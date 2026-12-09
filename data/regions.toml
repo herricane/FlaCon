@@ -1,92 +1,94 @@
-# 节点发现用的地区网段（EDNS Client Subnet）。
+# Region subnets used for discovery (EDNS Client Subnet).
 #
-# 发现时以每个网段的"视角"向 DoH 解析器查询加速域名，CDN 会按网段返回就近的边缘节点，
-# 从而收集到各地区、各运营商的候选 IP。网段只需落在对应运营商/地区即可，不必精确。
+# Discovery queries the accelerated domains through DoH resolvers from the "viewpoint" of each
+# subnet. The CDN answers with edge nodes close to that subnet, which yields candidate IPs for
+# many regions and ISPs. A subnet only needs to belong to the right ISP/region; it doesn't have
+# to be precise.
 
 [[regions]]
-name = "上海电信"
+name = "Shanghai Telecom"
 subnet = "58.32.0.0/24"
 
 [[regions]]
-name = "上海电信 2"
+name = "Shanghai Telecom 2"
 subnet = "180.160.0.0/24"
 
 [[regions]]
-name = "广东电信"
+name = "Guangdong Telecom"
 subnet = "202.96.128.0/24"
 
 [[regions]]
-name = "四川电信"
+name = "Sichuan Telecom"
 subnet = "61.139.2.0/24"
 
 [[regions]]
-name = "河南电信"
+name = "Henan Telecom"
 subnet = "222.88.0.0/24"
 
 [[regions]]
-name = "陕西电信"
+name = "Shaanxi Telecom"
 subnet = "1.80.0.0/24"
 
 [[regions]]
-name = "北京联通"
+name = "Beijing Unicom"
 subnet = "123.112.0.0/24"
 
 [[regions]]
-name = "山东联通"
+name = "Shandong Unicom"
 subnet = "112.224.0.0/24"
 
 [[regions]]
-name = "江苏联通"
+name = "Jiangsu Unicom"
 subnet = "58.240.0.0/24"
 
 [[regions]]
-name = "上海联通"
+name = "Shanghai Unicom"
 subnet = "211.95.0.0/24"
 
 [[regions]]
-name = "中国移动"
+name = "China Mobile"
 subnet = "112.0.0.0/24"
 
 [[regions]]
-name = "中国移动 2"
+name = "China Mobile 2"
 subnet = "117.136.0.0/24"
 
 [[regions]]
-name = "山东移动"
+name = "Shandong Mobile"
 subnet = "120.192.0.0/24"
 
 [[regions]]
-name = "上海移动"
+name = "Shanghai Mobile"
 subnet = "183.192.0.0/24"
 
 [[regions]]
-name = "中国移动 3"
+name = "China Mobile 3"
 subnet = "223.104.0.0/24"
 
 [[regions]]
-name = "教育网"
+name = "CERNET"
 subnet = "202.112.0.0/24"
 
 [[regions]]
-name = "香港 HKBN"
+name = "Hong Kong HKBN"
 subnet = "1.64.0.0/24"
 
 [[regions]]
-name = "香港 PCCW"
+name = "Hong Kong PCCW"
 subnet = "203.198.0.0/24"
 
 [[regions]]
-name = "日本 SoftBank"
+name = "Japan SoftBank"
 subnet = "126.0.0.0/24"
 
 [[regions]]
-name = "日本 NTT"
+name = "Japan NTT"
 subnet = "153.240.0.0/24"
 
 [[regions]]
-name = "新加坡"
+name = "Singapore"
 subnet = "116.86.0.0/24"
 
 [[regions]]
-name = "美国"
+name = "US"
 subnet = "24.0.0.0/24"

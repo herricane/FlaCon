@@ -1,4 +1,4 @@
-//! 域名池（platforms.toml）：平台 → 加速组 → 域名。
+//! Domain catalog (platforms.toml): platform → group → domains.
 
 use std::collections::HashSet;
 
@@ -8,10 +8,10 @@ use serde::Deserialize;
 use crate::certs;
 use crate::matcher::{Matcher, Pattern};
 
-/// 内置域名池，编译进二进制。
+/// Built-in catalog, compiled into the binary.
 const BUILTIN: &str = include_str!("../../../data/platforms.toml");
 
-/// 组内节点使用的协议。
+/// Protocol spoken by a group's nodes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Scheme {
@@ -29,16 +29,16 @@ impl Scheme {
     }
 }
 
-/// 加速组：共用同一 CDN 边缘集群的一组域名。
+/// A group: domains served by the same CDN edge cluster.
 #[derive(Debug, Clone)]
 pub struct Group {
     pub id: String,
     pub description: String,
     pub domains: Vec<Pattern>,
-    /// 测速/校验时用作 SNI 与 Host 的域名。
+    /// Domain used as SNI and Host when probing and verifying.
     pub probe_host: String,
     pub scheme: Scheme,
-    /// 内置 CA 名（见 [`certs::BUILTIN`]）；None 表示用公共根证书。
+    /// Bundled CA name (see [`certs::BUILTIN`]); None means the public roots.
     pub tls_ca: Option<String>,
 }
 
@@ -82,25 +82,25 @@ struct RawGroup {
 }
 
 impl Catalog {
-    /// 内置域名池。
+    /// The built-in catalog.
     pub fn builtin() -> Result<Self> {
-        Self::from_toml(BUILTIN).context("内置 platforms.toml 无效")
+        Self::from_toml(BUILTIN).context("built-in platforms.toml is invalid")
     }
 
-    /// 解析并校验 platforms.toml 内容。
+    /// Parses and validates platforms.toml content.
     pub fn from_toml(text: &str) -> Result<Self> {
-        let raw: RawCatalog = toml::from_str(text).context("platforms.toml 格式错误")?;
+        let raw: RawCatalog = toml::from_str(text).context("malformed platforms.toml")?;
         let mut platform_ids = HashSet::new();
         let mut group_ids = HashSet::new();
         let mut platforms = Vec::with_capacity(raw.platforms.len());
         for p in raw.platforms {
             if !platform_ids.insert(p.id.clone()) {
-                bail!("平台 ID 重复：{:?}", p.id);
+                bail!("duplicate platform ID {:?}", p.id);
             }
             let mut groups = Vec::with_capacity(p.groups.len());
             for g in p.groups {
                 if !group_ids.insert(g.id.clone()) {
-                    bail!("组 ID 重复：{:?}", g.id);
+                    bail!("duplicate group ID {:?}", g.id);
                 }
                 groups.push(Group::from_raw(g)?);
             }
@@ -111,7 +111,7 @@ impl Catalog {
             });
         }
         let catalog = Catalog { platforms };
-        // 跨组的域名冲突检查
+        // Check for domains shared across groups
         catalog.matcher_for(catalog.platforms.iter())?;
         Ok(catalog)
     }
@@ -120,19 +120,19 @@ impl Catalog {
         self.platforms.iter().find(|p| p.id == id)
     }
 
-    /// 按启用的平台 ID 取出平台；有未知 ID 时报错。
+    /// Returns the enabled platforms by ID; fails on an unknown ID.
     pub fn select(&self, ids: &[String]) -> Result<Vec<&Platform>> {
         ids.iter()
             .map(|id| {
                 self.platform(id).with_context(|| {
                     let known: Vec<_> = self.platforms.iter().map(|p| p.id.as_str()).collect();
-                    format!("未知平台 {id:?}，可选：{}", known.join(", "))
+                    format!("unknown platform {id:?}; available: {}", known.join(", "))
                 })
             })
             .collect()
     }
 
-    /// 为指定平台构建域名匹配器。
+    /// Builds the domain matcher for the given platforms.
     pub fn matcher_for<'a>(
         &self,
         platforms: impl IntoIterator<Item = &'a Platform>,
@@ -148,9 +148,9 @@ impl Catalog {
 
 impl Group {
     fn from_raw(g: RawGroup) -> Result<Self> {
-        let ctx = || format!("组 {:?}", g.id);
+        let ctx = || format!("group {:?}", g.id);
         if g.domains.is_empty() {
-            bail!("{}：domains 不能为空", ctx());
+            bail!("{}: domains must not be empty", ctx());
         }
         let domains = g
             .domains
@@ -161,7 +161,7 @@ impl Group {
         let probe_host = match &g.probe_host {
             Some(h) => match Pattern::parse(h).with_context(ctx)? {
                 Pattern::Exact(h) => h,
-                Pattern::Subdomains(_) => bail!("{}：probe_host 不能是通配域名", ctx()),
+                Pattern::Subdomains(_) => bail!("{}: probe_host must not be a wildcard", ctx()),
             },
             None => domains
                 .iter()
@@ -169,14 +169,19 @@ impl Group {
                     Pattern::Exact(h) => Some(h.clone()),
                     Pattern::Subdomains(_) => None,
                 })
-                .with_context(|| format!("{}：domains 全是通配域名，需指定 probe_host", ctx()))?,
+                .with_context(|| {
+                    format!(
+                        "{}: all domains are wildcards, so probe_host is required",
+                        ctx()
+                    )
+                })?,
         };
         if let Some(ca) = &g.tls_ca {
             if g.scheme == Scheme::Http {
-                bail!("{}：http 组不能设置 tls_ca", ctx());
+                bail!("{}: an http group cannot set tls_ca", ctx());
             }
             if certs::builtin_pem(ca).is_none() {
-                bail!("{}：未知的内置 CA {ca:?}", ctx());
+                bail!("{}: unknown bundled CA {ca:?}", ctx());
             }
         }
         Ok(Group {
@@ -239,23 +244,23 @@ mod tests {
     #[test]
     fn invalid_groups_are_rejected() {
         let cases = [
-            // 全是通配又没有 probe_host
+            // Only wildcards and no probe_host
             "[[platforms.groups]]\nid = \"g\"\ndomains = [\"*.x.com\"]\n",
-            // 空 domains
+            // Empty domains
             "[[platforms.groups]]\nid = \"g\"\ndomains = []\n",
-            // 未知 CA
+            // Unknown CA
             "[[platforms.groups]]\nid = \"g\"\ndomains = [\"a.com\"]\ntls_ca = \"nope\"\n",
             // http + tls_ca
             "[[platforms.groups]]\nid = \"g\"\ndomains = [\"a.com\"]\nscheme = \"http\"\ntls_ca = \"nintendo-class2-g3\"\n",
-            // 组 ID 重复
+            // Duplicate group ID
             "[[platforms.groups]]\nid = \"g\"\ndomains = [\"a.com\"]\n[[platforms.groups]]\nid = \"g\"\ndomains = [\"b.com\"]\n",
-            // 域名跨组重复
+            // Domain in two groups
             "[[platforms.groups]]\nid = \"g1\"\ndomains = [\"a.com\"]\n[[platforms.groups]]\nid = \"g2\"\ndomains = [\"a.com\"]\n",
-            // 未知字段
+            // Unknown field
             "[[platforms.groups]]\nid = \"g\"\ndomains = [\"a.com\"]\nfoo = 1\n",
         ];
         for case in cases {
-            assert!(parse(case).is_err(), "应当报错：\n{case}");
+            assert!(parse(case).is_err(), "should fail:\n{case}");
         }
     }
 }

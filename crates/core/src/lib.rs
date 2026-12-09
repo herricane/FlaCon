@@ -1,4 +1,4 @@
-//! FlaCon 内核。
+//! FlaCon core.
 
 pub mod candidates;
 pub mod catalog;
@@ -19,5 +19,5 @@ pub mod stats;
 pub mod tls;
 pub mod upstream;
 
-/// 内核版本号（与 workspace 版本一致）。
+/// Core version (same as the workspace version).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

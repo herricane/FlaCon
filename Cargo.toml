@@ -24,7 +24,7 @@ tokio = { version = "1", features = [
     "sync",
     "signal",
 ] }
-# 用 ring 而非默认的 aws-lc-rs：无需 cmake/C 工具链，跨平台构建更省事、体积更小
+# Use ring instead of the default aws-lc-rs: no cmake/C toolchain needed, easier cross-platform builds, smaller binary
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 webpki-roots = "1"
@@ -39,8 +39,8 @@ tracing-subscriber = { version = "0.3", default-features = false, features = [
     "env-filter",
 ] }
 
-# 体积目标：release 二进制 < 5MB（见 docs/PLAN.md）。
-# 代理以 IO 为主，"s" 对吞吐影响很小但体积收益明显。
+# Size target: release binary < 5MB (see docs/PLAN.md).
+# The proxy is IO-bound, so "s" costs little throughput but saves a lot of size.
 [profile.release]
 opt-level = "s"
 lto = "fat"

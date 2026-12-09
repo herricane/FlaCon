@@ -1,4 +1,4 @@
-//! `flacon config`：查看和修改配置文件。
+//! `flacon config`: view and change the config file.
 
 use std::path::Path;
 
@@ -14,7 +14,7 @@ pub fn run(path: &Path, explicit: bool, cmd: ConfigCmd) -> Result<()> {
             println!("{}", path.display());
             if !path.exists() {
                 eprintln!(
-                    "（文件尚不存在，正在使用默认配置；执行 `flacon config set` 后会自动创建）"
+                    "(file does not exist yet; using defaults. `flacon config set` will create it)"
                 );
             }
         }
@@ -23,9 +23,9 @@ pub fn run(path: &Path, explicit: bool, cmd: ConfigCmd) -> Result<()> {
             let exists = if path.exists() {
                 ""
             } else {
-                "（尚不存在，使用默认配置）"
+                " (does not exist yet; using defaults)"
             };
-            println!("配置文件：{}{exists}\n", path.display());
+            println!("Config file: {}{exists}\n", path.display());
             let width = KEYS.iter().map(|k| k.name.len()).max().unwrap_or(0);
             for k in KEYS {
                 println!(
@@ -36,7 +36,9 @@ pub fn run(path: &Path, explicit: bool, cmd: ConfigCmd) -> Result<()> {
                     k.help
                 );
             }
-            println!("\n修改：flacon config set <项> <值>    恢复默认：flacon config unset <项>");
+            println!(
+                "\nChange: flacon config set <KEY> <VALUE>    Restore default: flacon config unset <KEY>"
+            );
         }
         ConfigCmd::Get { key } => {
             let config = Config::load(path, explicit)?;
@@ -47,11 +49,11 @@ pub fn run(path: &Path, explicit: bool, cmd: ConfigCmd) -> Result<()> {
             file.set(&key, &value)?;
             file.save()?;
             let config = Config::load(path, true)?;
-            println!("已保存：{key} = {}", config_file::get(&config, &key)?);
-            println!("配置文件：{}", path.display());
+            println!("Saved: {key} = {}", config_file::get(&config, &key)?);
+            println!("Config file: {}", path.display());
             if matches!(key.as_str(), "port" | "listen") {
                 println!(
-                    "提示：Switch 上的代理端口也要改成 {}。",
+                    "Note: change the proxy port on your console to {} as well.",
                     config.listen.port()
                 );
             }
@@ -61,10 +63,13 @@ pub fn run(path: &Path, explicit: bool, cmd: ConfigCmd) -> Result<()> {
             if file.unset(&key)? {
                 file.save()?;
                 let config = Config::load(path, true)?;
-                println!("已恢复默认：{key} = {}", config_file::get(&config, &key)?);
+                println!(
+                    "Restored default: {key} = {}",
+                    config_file::get(&config, &key)?
+                );
             } else {
-                // 仍校验 key 合法（unset 内部已校验）；未设置过则无需改动
-                println!("{key} 本来就是默认值，无需修改");
+                // The key is still validated (unset does that); nothing to change if it was never set
+                println!("{key} is already at its default; nothing to change");
             }
         }
     }

@@ -1,4 +1,4 @@
-//! `flacon status`：向运行中的代理查询状态（仅本机）。
+//! `flacon status`: query the running proxy's status (local machine only).
 
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
@@ -24,12 +24,13 @@ pub async fn run(config: &Config, json: bool) -> Result<()> {
     }
     let body = tokio::time::timeout(TIMEOUT, fetch(addr))
         .await
-        .map_err(|_| anyhow!("查询 {addr} 超时"))??;
+        .map_err(|_| anyhow!("querying {addr} timed out"))??;
     if json {
         println!("{body}");
         return Ok(());
     }
-    let st: Status = serde_json::from_str(&body).context("状态数据格式不对（版本不一致？）")?;
+    let st: Status =
+        serde_json::from_str(&body).context("unexpected status format (version mismatch?)")?;
     print(&st);
     Ok(())
 }
@@ -37,7 +38,7 @@ pub async fn run(config: &Config, json: bool) -> Result<()> {
 async fn fetch(addr: SocketAddr) -> Result<String> {
     let mut s = TcpStream::connect(addr)
         .await
-        .with_context(|| format!("连不上 {addr}，FlaCon 是否在运行？"))?;
+        .with_context(|| format!("cannot connect to {addr}; is FlaCon running?"))?;
     s.write_all(
         format!("GET {STATUS_PATH} HTTP/1.1\r\nHost: flacon\r\nConnection: close\r\n\r\n")
             .as_bytes(),
@@ -45,10 +46,10 @@ async fn fetch(addr: SocketAddr) -> Result<String> {
     .await?;
     let mut resp = Vec::new();
     s.read_to_end(&mut resp).await?;
-    let resp = String::from_utf8(resp).context("响应不是 UTF-8")?;
-    let (head, body) = resp.split_once("\r\n\r\n").context("响应格式不对")?;
+    let resp = String::from_utf8(resp).context("response is not UTF-8")?;
+    let (head, body) = resp.split_once("\r\n\r\n").context("malformed response")?;
     if !head.starts_with("HTTP/1.1 200") {
-        bail!("查询失败：{}", head.lines().next().unwrap_or(head));
+        bail!("query failed: {}", head.lines().next().unwrap_or(head));
     }
     Ok(body.to_owned())
 }
@@ -56,13 +57,13 @@ async fn fetch(addr: SocketAddr) -> Result<String> {
 fn print(st: &Status) {
     let c = &st.counters;
     println!(
-        "FlaCon {}  运行 {}  监听 {}",
+        "FlaCon {}  up {}  listening on {}",
         st.version,
         fmt::duration(c.uptime_secs),
         st.listen
     );
     println!(
-        "连接：共 {}，活动 {}，加速 {}，回退 {}，失败 {}",
+        "Connections: total {}, active {}, accelerated {}, fallback {}, failed {}",
         c.connections_total,
         c.connections_active,
         c.connections_accelerated,
@@ -70,26 +71,26 @@ fn print(st: &Status) {
         c.connections_failed
     );
     println!(
-        "流量：↓ {}  ↑ {}",
+        "Traffic: ↓ {}  ↑ {}",
         fmt::bytes(c.bytes_down),
         fmt::bytes(c.bytes_up)
     );
     println!(
-        "切换：故障切换 {} 次，测速后切换 {} 次",
+        "Switches: {} failovers, {} after re-probe",
         c.failovers, c.reselects
     );
 
-    println!("\n加速组：");
+    println!("\nAcceleration groups:");
     for g in &st.groups {
         let probed = g.last_probe_secs.map_or_else(
-            || "尚未测速".to_owned(),
-            |s| format!("{} 前测速", fmt::duration(s)),
+            || "not probed yet".to_owned(),
+            |s| format!("probed {} ago", fmt::duration(s)),
         );
         match (g.primary, g.score_ms) {
             (Some(p), Some(score)) => {
                 let backups: Vec<_> = g.backups.iter().map(ToString::to_string).collect();
                 println!(
-                    "  {:<14} 主 {:<15} {:>5.0}ms  备 {}",
+                    "  {:<14} primary {:<15} {:>5.0}ms  backups {}",
                     g.id,
                     p,
                     score,
@@ -103,14 +104,17 @@ fn print(st: &Status) {
                     String::new()
                 } else {
                     let ips: Vec<_> = g.cooling.iter().map(ToString::to_string).collect();
-                    format!("，冷却中 {}", ips.join(", "))
+                    format!(", cooling down: {}", ips.join(", "))
                 };
                 println!(
-                    "  {:<14} {probed}，候选 {} 个，切换 {} 次{cooling}",
+                    "  {:<14} {probed}, {} candidates, {} switches{cooling}",
                     "", g.candidates, g.switches
                 );
             }
-            _ => println!("  {:<14} 尚无可用节点（走系统解析），{probed}", g.id),
+            _ => println!(
+                "  {:<14} no usable node yet (using system DNS), {probed}",
+                g.id
+            ),
         }
     }
 
@@ -120,11 +124,11 @@ fn print(st: &Status) {
         .filter(|n| n.bytes_down > 0 || n.failures > 0)
         .collect();
     if !busy.is_empty() {
-        println!("\n节点实测（来自真实下载流量）：");
+        println!("\nMeasured node throughput (from real downloads):");
         for n in busy.iter().take(10) {
             let rate = |r: Option<f64>| r.map_or_else(|| "-".to_owned(), fmt::rate);
             println!(
-                "  {:<15} {:<14} ↓ {:>10}  最近 {}  峰值 {}  连接 {}  失败 {}",
+                "  {:<15} {:<14} ↓ {:>10}  last {}  peak {}  conns {}  failures {}",
                 n.ip.to_string(),
                 n.group,
                 fmt::bytes(n.bytes_down),
@@ -137,10 +141,10 @@ fn print(st: &Status) {
     }
 
     if !st.domains.is_empty() {
-        println!("\n域名（按流量）：");
+        println!("\nDomains (by traffic):");
         for d in st.domains.iter().take(20) {
             println!(
-                "  {:<45} {:<14} ↓ {:>10}  ↑ {:>10}  连接 {}",
+                "  {:<45} {:<14} ↓ {:>10}  ↑ {:>10}  conns {}",
                 d.domain,
                 d.group.as_deref().unwrap_or("-"),
                 fmt::bytes(d.bytes_down),

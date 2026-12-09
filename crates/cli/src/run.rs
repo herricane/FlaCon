@@ -1,4 +1,4 @@
-//! `flacon run`：启动代理，后台测速选点，定时输出吞吐。
+//! `flacon run`: start the proxy, probe and select nodes in the background, report throughput periodically.
 
 use std::net::{IpAddr, SocketAddr, UdpSocket};
 use std::sync::Arc;
@@ -12,7 +12,7 @@ use tokio::net::TcpListener;
 
 use crate::fmt;
 
-/// 吞吐汇报间隔。
+/// Throughput report interval.
 const REPORT_EVERY: Duration = Duration::from_secs(5);
 
 pub async fn run(config: Config) -> Result<()> {
@@ -23,49 +23,56 @@ pub async fn run(config: Config) -> Result<()> {
         .with_context(|| {
             let next = listen.port().wrapping_add(1).max(1);
             format!(
-                "无法监听 {listen}，端口可能被占用。\n  临时换端口：flacon run --port {next}\n  永久修改：  flacon config set port {next}"
+                "cannot listen on {listen}; the port may be in use.\n  Use another port for this run: flacon run --port {next}\n  Change it permanently:         flacon config set port {next}"
             )
         })?;
     let addr = listener.local_addr()?;
     print_banner(&engine, addr);
 
     tokio::spawn(proxy::serve(engine.clone(), listener));
-    tracing::info!("开始测速（期间加速域名暂时走系统解析）…");
-    // 调度器：测速 → 节点发现 → 定时重测 / 故障时提前重测
+    tracing::info!("Probing nodes (accelerated domains use system DNS until this finishes)…");
+    // Scheduler: probe → discovery → periodic re-probe / early re-probe on failure
     tokio::spawn(engine.clone().run());
     tokio::spawn(report(engine.clone()));
 
-    tokio::signal::ctrl_c().await.context("无法监听 Ctrl-C")?;
+    tokio::signal::ctrl_c()
+        .await
+        .context("cannot listen for Ctrl-C")?;
     print_summary(&engine);
     Ok(())
 }
 
 fn print_banner(engine: &Engine, addr: SocketAddr) {
     let host = if addr.ip().is_unspecified() {
-        lan_ip().map_or_else(|| "<本机局域网 IP>".to_owned(), |ip| ip.to_string())
+        lan_ip().map_or_else(|| "<this machine's LAN IP>".to_owned(), |ip| ip.to_string())
     } else {
         addr.ip().to_string()
     };
     let groups: Vec<_> = engine.groups().iter().map(|g| g.id.as_str()).collect();
-    eprintln!("FlaCon {} 已启动，监听 {addr}", flacon_core::VERSION);
-    eprintln!("加速组：{}", groups.join(", "));
+    eprintln!(
+        "FlaCon {} started, listening on {addr}",
+        flacon_core::VERSION
+    );
+    eprintln!("Acceleration groups: {}", groups.join(", "));
     if let Some(log) = engine.domain_log() {
-        eprintln!("域名发现日志：{}", log.path().display());
+        eprintln!("Domain log: {}", log.path().display());
     }
     eprintln!();
     eprintln!(
-        "在 Switch 上设置：设置 → 互联网 → 互联网设置 → 选择当前网络 → 更改设置 → 代理服务器设置"
+        "On your Switch: System Settings → Internet → Internet Settings → (your network) → Change Settings → Proxy Settings"
     );
     eprintln!(
-        "  代理服务器：启用    服务器：{host}    端口：{}    认证：不使用",
+        "  Proxy Settings: On    Server: {host}    Port: {}    Authentication: Off",
         addr.port()
     );
     eprintln!();
-    eprintln!("注意：FlaCon 停止后主机将无法联网，请把代理服务器改回“不使用”。按 Ctrl-C 停止。");
+    eprintln!(
+        "Note: the console loses internet access once FlaCon stops; set Proxy Settings back to Off. Press Ctrl-C to stop."
+    );
     eprintln!();
 }
 
-/// 本机的局域网 IP：向公网地址"连接"一个 UDP 套接字（不发送数据），读出本地地址。
+/// This machine's LAN IP: "connect" a UDP socket to a public address (nothing is sent) and read the local address.
 fn lan_ip() -> Option<IpAddr> {
     let sock = UdpSocket::bind("0.0.0.0:0").ok()?;
     sock.connect("223.5.5.5:53").ok()?;
@@ -73,7 +80,7 @@ fn lan_ip() -> Option<IpAddr> {
     (!ip.is_unspecified()).then_some(ip)
 }
 
-/// 定时输出吞吐；没有活动时不输出。
+/// Report throughput periodically; stay quiet when idle.
 async fn report(engine: Arc<Engine>) {
     let mut tick = tokio::time::interval(REPORT_EVERY);
     tick.tick().await;
@@ -90,7 +97,7 @@ async fn report(engine: Arc<Engine>) {
             || now.connections_active != prev.connections_active
         {
             tracing::info!(
-                "↓ {}  ↑ {}  活动连接 {}  累计：加速 {} / 回退 {} / 失败 {}",
+                "↓ {}  ↑ {}  active {}  total: accelerated {} / fallback {} / failed {}",
                 fmt::rate(down),
                 fmt::rate(up),
                 now.connections_active,
@@ -109,7 +116,7 @@ fn print_summary(engine: &Engine) {
     let c = &st.counters;
     eprintln!();
     eprintln!(
-        "已停止。运行 {}，连接 {}（加速 {}，回退 {}，失败 {}），↓ {} ↑ {}",
+        "Stopped. Ran {}, connections {} (accelerated {}, fallback {}, failed {}), ↓ {} ↑ {}",
         fmt::duration(c.uptime_secs),
         c.connections_total,
         c.connections_accelerated,
@@ -120,7 +127,7 @@ fn print_summary(engine: &Engine) {
     );
     for d in st.domains.iter().take(10) {
         eprintln!(
-            "  {:<45} {:<14} ↓ {:>10}  连接 {}",
+            "  {:<45} {:<14} ↓ {:>10}  conns {}",
             d.domain,
             d.group.as_deref().unwrap_or("-"),
             fmt::bytes(d.bytes_down),

@@ -1,4 +1,5 @@
-//! 通过命令行读写配置文件（`flacon config get/set/unset`），保留文件里原有的注释和格式。
+//! Reads and writes the config file from the command line (`flacon config get/set/unset`),
+//! preserving the file's existing comments and formatting.
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -8,24 +9,24 @@ use toml_edit::{Array, DocumentMut, Item, Table, value};
 
 use crate::config::Config;
 
-/// 值的类型，决定 `set` 时如何解析输入。
+/// Value type; decides how `set` parses its input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// 字符串。
+    /// A string.
     Str,
-    /// `IP:端口`。
+    /// `IP:port`.
     Addr,
-    /// 非负整数。
+    /// A non-negative integer.
     Int,
-    /// 逗号分隔的字符串列表。
+    /// A comma-separated list of strings.
     List,
-    /// 布尔：on/off、true/false、1/0、yes/no。
+    /// A boolean: on/off, true/false, 1/0, yes/no.
     Bool,
-    /// 端口号（只改 `listen` 的端口部分）。
+    /// A port number (changes only the port part of `listen`).
     Port,
 }
 
-/// 可通过命令行设置的配置项。
+/// Settings that can be changed from the command line.
 #[derive(Debug, Clone, Copy)]
 pub struct Key {
     pub name: &'static str,
@@ -37,84 +38,84 @@ pub const KEYS: &[Key] = &[
     Key {
         name: "port",
         kind: Kind::Port,
-        help: "代理监听端口（只改 listen 的端口部分）",
+        help: "Proxy listen port (changes only the port part of listen)",
     },
     Key {
         name: "listen",
         kind: Kind::Addr,
-        help: "代理监听地址，例如 0.0.0.0:8080",
+        help: "Proxy listen address, e.g. 0.0.0.0:8080",
     },
     Key {
         name: "platforms",
         kind: Kind::List,
-        help: "启用的平台，逗号分隔，例如 switch",
+        help: "Enabled platforms, comma-separated, e.g. switch",
     },
     Key {
         name: "domain_log",
         kind: Kind::Str,
-        help: "域名发现日志路径（相对配置文件目录）；设为空字符串 \"\" 则不记录",
+        help: "Domain log path (relative to the config directory); an empty string \"\" turns it off",
     },
     Key {
         name: "catalog",
         kind: Kind::Str,
-        help: "自定义域名池文件（默认用内置的）",
+        help: "Custom catalog file (built-in by default)",
     },
     Key {
         name: "seeds",
         kind: Kind::Str,
-        help: "自定义种子 IP 文件（默认用内置的）",
+        help: "Custom seed IP file (built-in by default)",
     },
     Key {
         name: "probe.timeout_ms",
         kind: Kind::Int,
-        help: "单次测速超时（毫秒）",
+        help: "Timeout of a single probe (milliseconds)",
     },
     Key {
         name: "probe.rounds",
         kind: Kind::Int,
-        help: "每个候选 IP 测速几轮",
+        help: "Probe rounds per candidate IP",
     },
     Key {
         name: "probe.concurrency",
         kind: Kind::Int,
-        help: "测速时同时进行的连接数上限",
+        help: "Maximum concurrent probe connections",
     },
     Key {
         name: "probe.interval_secs",
         kind: Kind::Int,
-        help: "运行期间每隔多少秒重新测速（至少 60）",
+        help: "Seconds between re-probes while running (at least 60)",
     },
     Key {
         name: "probe.switch_percent",
         kind: Kind::Int,
-        help: "新节点要比当前主节点快多少百分比才切换（防止来回切换）",
+        help: "How much faster (percent) a new node must be than the primary to switch (prevents flapping)",
     },
     Key {
         name: "discovery.enabled",
         kind: Kind::Bool,
-        help: "运行期间是否自动发现多地区节点（on / off）",
+        help: "Discover multi-region nodes while running (on / off)",
     },
     Key {
         name: "discovery.interval_secs",
         kind: Kind::Int,
-        help: "每隔多少秒重新发现节点（至少 600）",
+        help: "Seconds between discovery runs (at least 600)",
     },
 ];
 
-/// 查配置项；不存在时报错并列出所有可用项。
+/// Looks up a setting; fails with the list of available settings if unknown.
 pub fn key(name: &str) -> Result<&'static Key> {
     KEYS.iter().find(|k| k.name == name).with_context(|| {
         let names: Vec<_> = KEYS.iter().map(|k| k.name).collect();
-        format!("未知配置项 {name:?}，可用：{}", names.join(", "))
+        format!("unknown setting {name:?}; available: {}", names.join(", "))
     })
 }
 
-/// 读取生效配置中某项的值（含默认值），以便显示。
+/// Returns a setting's effective value (defaults included) for display.
 pub fn get(config: &Config, name: &str) -> Result<String> {
     let k = key(name)?;
     let path = |p: &Option<PathBuf>| {
         p.as_ref()
-            .map_or_else(|| "（未设置）".to_owned(), |p| p.display().to_string())
+            .map_or_else(|| "(not set)".to_owned(), |p| p.display().to_string())
     };
     Ok(match k.name {
         "port" => config.listen.port().to_string(),
@@ -123,7 +124,7 @@ pub fn get(config: &Config, name: &str) -> Result<String> {
         "domain_log" => config
             .domain_log
             .as_ref()
-            .map_or_else(|| "（不记录）".to_owned(), |p| p.display().to_string()),
+            .map_or_else(|| "(off)".to_owned(), |p| p.display().to_string()),
         "catalog" => path(&config.catalog),
         "seeds" => path(&config.seeds),
         "probe.timeout_ms" => config.probe.timeout_ms.to_string(),
@@ -138,26 +139,26 @@ pub fn get(config: &Config, name: &str) -> Result<String> {
         }
         .to_owned(),
         "discovery.interval_secs" => config.discovery.interval_secs.to_string(),
-        other => bail!("配置项 {other:?} 不支持读取"),
+        other => bail!("setting {other:?} cannot be read"),
     })
 }
 
-/// 可编辑的配置文件。
+/// An editable config file.
 pub struct ConfigFile {
     path: PathBuf,
     doc: DocumentMut,
 }
 
 impl ConfigFile {
-    /// 打开配置文件；不存在时视为空文件（保存时创建）。
+    /// Opens a config file; a missing file is treated as empty (created on save).
     pub fn open(path: &Path) -> Result<Self> {
         let doc = match std::fs::read_to_string(path) {
             Ok(text) => text
                 .parse::<DocumentMut>()
-                .with_context(|| format!("配置文件 {} 格式错误", path.display()))?,
+                .with_context(|| format!("malformed config file {}", path.display()))?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => DocumentMut::new(),
             Err(e) => {
-                return Err(e).with_context(|| format!("无法读取 {}", path.display()));
+                return Err(e).with_context(|| format!("cannot read {}", path.display()));
             }
         };
         Ok(Self {
@@ -170,34 +171,34 @@ impl ConfigFile {
         &self.path
     }
 
-    /// 文件内容对应的配置（未写的项取默认值）。
+    /// The config described by the file (defaults for anything unset).
     pub fn config(&self) -> Result<Config> {
         Config::from_toml(&self.doc.to_string())
     }
 
-    /// 设置一项。会校验整份配置，无效时不做任何修改。
+    /// Sets one setting. Validates the whole config and changes nothing if it becomes invalid.
     pub fn set(&mut self, name: &str, input: &str) -> Result<()> {
         let k = key(name)?;
         let input = input.trim();
         let (target, item) = match k.kind {
             Kind::Str => (k.name, value(input)),
             Kind::Addr => {
-                let addr: SocketAddr = input
-                    .parse()
-                    .with_context(|| format!("{input:?} 不是有效的 IP:端口，例如 0.0.0.0:8080"))?;
+                let addr: SocketAddr = input.parse().with_context(|| {
+                    format!("{input:?} is not a valid IP:port, e.g. 0.0.0.0:8080")
+                })?;
                 (k.name, value(addr.to_string()))
             }
             Kind::Int => {
                 let n: u32 = input
                     .parse()
-                    .with_context(|| format!("{input:?} 不是有效的非负整数"))?;
+                    .with_context(|| format!("{input:?} is not a valid non-negative integer"))?;
                 (k.name, value(i64::from(n)))
             }
             Kind::Bool => {
                 let b = match input.to_ascii_lowercase().as_str() {
                     "on" | "true" | "1" | "yes" => true,
                     "off" | "false" | "0" | "no" => false,
-                    _ => bail!("{input:?} 不是有效的开关值，请用 on 或 off"),
+                    _ => bail!("{input:?} is not a valid switch value; use on or off"),
                 };
                 (k.name, value(b))
             }
@@ -213,7 +214,7 @@ impl ConfigFile {
                     .parse()
                     .ok()
                     .filter(|&p| p != 0)
-                    .with_context(|| format!("{input:?} 不是有效的端口（1-65535）"))?;
+                    .with_context(|| format!("{input:?} is not a valid port (1-65535)"))?;
                 let mut addr = self.config()?.listen;
                 addr.set_port(port);
                 ("listen", value(addr.to_string()))
@@ -223,12 +224,14 @@ impl ConfigFile {
         *self.slot(target) = item;
         if let Err(e) = self.config() {
             self.doc = backup;
-            return Err(e.context(format!("{name} 设为 {input:?} 后配置无效")));
+            return Err(e.context(format!(
+                "setting {name} to {input:?} makes the config invalid"
+            )));
         }
         Ok(())
     }
 
-    /// 删除一项（恢复默认值）。返回该项之前是否存在。
+    /// Removes a setting (restoring its default). Returns whether it was set.
     pub fn unset(&mut self, name: &str) -> Result<bool> {
         let k = key(name)?;
         let target = if k.kind == Kind::Port {
@@ -248,21 +251,22 @@ impl ConfigFile {
         Ok(removed)
     }
 
-    /// 保存：先写临时文件再改名，避免写到一半损坏配置。
+    /// Saves by writing a temporary file and renaming it, so a partial write can't corrupt the config.
     pub fn save(&self) -> Result<()> {
         if let Some(dir) = self.path.parent().filter(|d| !d.as_os_str().is_empty()) {
             std::fs::create_dir_all(dir)
-                .with_context(|| format!("无法创建目录 {}", dir.display()))?;
+                .with_context(|| format!("cannot create directory {}", dir.display()))?;
         }
         let tmp = self.path.with_extension("toml.tmp");
         std::fs::write(&tmp, self.doc.to_string())
-            .with_context(|| format!("无法写入 {}", tmp.display()))?;
+            .with_context(|| format!("cannot write {}", tmp.display()))?;
         std::fs::rename(&tmp, &self.path)
-            .with_context(|| format!("无法写入 {}", self.path.display()))?;
+            .with_context(|| format!("cannot write {}", self.path.display()))?;
         Ok(())
     }
 
-    /// 取得某个键（支持一层表，如 `probe.rounds`）的可写位置，必要时创建表。
+    /// Returns a writable slot for a key (one table level is supported, e.g. `probe.rounds`),
+    /// creating the table if needed.
     fn slot(&mut self, dotted: &str) -> &mut Item {
         match dotted.split_once('.') {
             Some((table, field)) => {
@@ -296,11 +300,11 @@ mod tests {
 
     #[test]
     fn set_keeps_comments_and_validates() {
-        let mut f = file("# 我的配置\nlisten = \"0.0.0.0:8080\" # 端口\n");
+        let mut f = file("# my config\nlisten = \"0.0.0.0:8080\" # port\n");
         f.set("port", "8888").unwrap();
         assert_eq!(f.config().unwrap().listen.port(), 8888);
         let text = f.to_string();
-        assert!(text.contains("# 我的配置"), "{text}");
+        assert!(text.contains("# my config"), "{text}");
         assert!(text.contains("\"0.0.0.0:8888\""), "{text}");
 
         f.set("probe.rounds", "5").unwrap();
@@ -312,7 +316,7 @@ mod tests {
         assert_eq!(cfg.probe.rounds, 5);
         assert_eq!(cfg.platforms, ["switch"]);
 
-        // 无效值：不修改
+        // Invalid values change nothing
         let before = f.to_string();
         assert!(f.set("port", "0").is_err());
         assert!(f.set("port", "70000").is_err());
@@ -346,10 +350,10 @@ mod tests {
     fn get_shows_effective_values() {
         let cfg = Config::from_toml("domain_log = \"\"").unwrap();
         assert_eq!(get(&cfg, "port").unwrap(), "8080");
-        assert_eq!(get(&cfg, "domain_log").unwrap(), "（不记录）");
-        assert_eq!(get(&cfg, "catalog").unwrap(), "（未设置）");
+        assert_eq!(get(&cfg, "domain_log").unwrap(), "(off)");
+        assert_eq!(get(&cfg, "catalog").unwrap(), "(not set)");
         assert!(get(&cfg, "nope").is_err());
-        // 每个 KEYS 里的项都能读取
+        // Every setting in KEYS can be read
         for k in KEYS {
             get(&cfg, k.name).unwrap();
         }

@@ -33,7 +33,7 @@ jobs:
       - run: cargo test --workspace --locked
 
   release-size:
-    # 体积目标：release 二进制 < 5MB
+    # Size target: release binary < 5MB
     strategy:
       fail-fast: false
       matrix:

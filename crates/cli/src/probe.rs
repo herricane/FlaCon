@@ -1,4 +1,4 @@
-//! `flacon probe`：对各组候选 IP 测速并输出排名。
+//! `flacon probe`: probe each group's candidate IPs and print the ranking.
 
 use std::time::{Duration, Instant};
 
@@ -19,7 +19,7 @@ pub async fn run(config: &Config, only: &[String], top: usize) -> Result<()> {
         .filter(|g| only.is_empty() || only.contains(&g.id))
         .collect();
     if let Some(unknown) = only.iter().find(|id| !groups.iter().any(|g| &g.id == *id)) {
-        bail!("未知的组 {unknown:?}（或其平台未启用）");
+        bail!("unknown group {unknown:?} (or its platform is not enabled)");
     }
 
     let dns_timeout = Duration::from_millis(config.probe.timeout_ms);
@@ -27,7 +27,7 @@ pub async fn run(config: &Config, only: &[String], top: usize) -> Result<()> {
     for group in groups {
         let cands = candidates::gather(group, &seeds, dns_timeout).await;
         println!(
-            "\n== {}  {}  （候选 {} 个：DNS {}，种子 {}；{} 轮）",
+            "\n== {}  {}  ({} candidates: {} from DNS, {} from seeds; {} rounds)",
             group.id,
             group.probe_host,
             cands.ips.len(),
@@ -36,7 +36,7 @@ pub async fn run(config: &Config, only: &[String], top: usize) -> Result<()> {
             config.probe.rounds
         );
         if cands.ips.is_empty() {
-            println!("   没有候选 IP");
+            println!("   No candidate IPs");
             all_ok = false;
             continue;
         }
@@ -48,7 +48,7 @@ pub async fn run(config: &Config, only: &[String], top: usize) -> Result<()> {
         print_table(&ranked, top);
         print_failures(&results, ranked.len());
         println!(
-            "   可用 {}/{}，用时 {:.1}s",
+            "   Usable {}/{}, took {:.1}s",
             ranked.len(),
             results.len(),
             started.elapsed().as_secs_f64()
@@ -56,7 +56,7 @@ pub async fn run(config: &Config, only: &[String], top: usize) -> Result<()> {
         all_ok &= !ranked.is_empty();
     }
     if !all_ok {
-        bail!("部分组没有可用节点");
+        bail!("some groups have no usable nodes");
     }
     Ok(())
 }
@@ -74,13 +74,13 @@ fn print_table(ranked: &[selector::Ranked<'_>], top: usize) {
         .max(2);
     println!(
         "   {}  {}  {} {} {} {} {}",
-        pad("排名", 4, true),
+        pad("Rank", 4, true),
         pad("IP", ip_w, false),
-        pad("建连", 7, true),
-        pad("握手", 7, true),
-        pad("总计", 7, true),
-        pad("失败", 5, true),
-        pad("得分", 6, true),
+        pad("Connect", 7, true),
+        pad("TLS", 7, true),
+        pad("Total", 7, true),
+        pad("Fail", 5, true),
+        pad("Score", 6, true),
     );
     for (i, r) in shown.iter().enumerate() {
         let res = r.result;
@@ -97,7 +97,7 @@ fn print_table(ranked: &[selector::Ranked<'_>], top: usize) {
     }
 }
 
-/// 按终端显示宽度补齐（中日韩字符算两列）。
+/// Pad to a terminal display width (CJK characters count as two columns).
 fn pad(s: &str, width: usize, right_align: bool) -> String {
     let w: usize = s.chars().map(|c| if c.is_ascii() { 1 } else { 2 }).sum();
     let fill = " ".repeat(width.saturating_sub(w));
@@ -122,19 +122,19 @@ fn print_failures(results: &[ProbeResult], usable: usize) {
         .take(3)
         .map(|r| {
             format!(
-                "{}（{}）",
+                "{} ({})",
                 r.ip,
-                r.last_error.as_deref().unwrap_or("未知错误")
+                r.last_error.as_deref().unwrap_or("unknown error")
             )
         })
         .collect();
     let more = failed.len().saturating_sub(shown.len());
     println!(
-        "   不可用 {} 个：{}{}",
+        "   {} unusable: {}{}",
         failed.len(),
-        shown.join("；"),
+        shown.join("; "),
         if more > 0 {
-            format!(" 等 {more} 个")
+            format!(" and {more} more")
         } else {
             String::new()
         }

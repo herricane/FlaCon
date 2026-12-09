@@ -1,4 +1,4 @@
-//! `flacon discover`：多地区节点发现，可选写出种子文件。
+//! `flacon discover`: multi-region node discovery, optionally writing a seeds file.
 
 use std::collections::{BTreeMap, HashSet};
 use std::net::IpAddr;
@@ -21,7 +21,7 @@ pub async fn run(config: &Config, only: &[String], write_seeds: Option<&Path>) -
         .filter(|g| only.is_empty() || only.contains(&g.id))
         .collect();
     if let Some(unknown) = only.iter().find(|id| !groups.iter().any(|g| &g.id == *id)) {
-        bail!("未知的组 {unknown:?}（或其平台未启用）");
+        bail!("unknown group {unknown:?} (or its platform is not enabled)");
     }
     let regions = discovery::builtin_regions()?;
     let started = Instant::now();
@@ -37,7 +37,7 @@ pub async fn run(config: &Config, only: &[String], write_seeds: Option<&Path>) -
         print_group(d, &known);
     }
     println!(
-        "\n共查询 {} 个地区视角 × {} 个解析器，用时 {:.1}s",
+        "\nQueried {} region views × {} resolvers in {:.1}s",
         regions.len() + 1,
         flacon_core::doh::RESOLVERS.len(),
         started.elapsed().as_secs_f64()
@@ -45,10 +45,10 @@ pub async fn run(config: &Config, only: &[String], write_seeds: Option<&Path>) -
 
     if let Some(path) = write_seeds {
         write(path, &results)?;
-        println!("种子已写入 {}", path.display());
+        println!("Seeds written to {}", path.display());
     }
     if results.iter().any(|d| d.ips.is_empty()) {
-        bail!("部分组没有发现任何节点（网络不通或 DoH 被拦截？）");
+        bail!("some groups found no nodes (no network, or DoH blocked?)");
     }
     Ok(())
 }
@@ -56,13 +56,13 @@ pub async fn run(config: &Config, only: &[String], write_seeds: Option<&Path>) -
 fn print_group(d: &GroupDiscovery, known: &HashSet<IpAddr>) {
     println!("\n== {}  {}", d.group, d.host);
     if !d.cnames.is_empty() {
-        println!("   CNAME：{}", d.cnames.join(" → "));
+        println!("   CNAME: {}", d.cnames.join(" → "));
     }
     for s in &d.sightings {
-        let view = s.region.as_deref().unwrap_or("解析器本地");
+        let view = s.region.as_deref().unwrap_or("resolver default");
         let what = match &s.error {
-            Some(e) => format!("失败：{e}"),
-            None if s.ips.is_empty() => "（无结果）".into(),
+            Some(e) => format!("failed: {e}"),
+            None if s.ips.is_empty() => "(no answer)".into(),
             None => s
                 .ips
                 .iter()
@@ -76,22 +76,22 @@ fn print_group(d: &GroupDiscovery, known: &HashSet<IpAddr>) {
                 .collect::<Vec<_>>()
                 .join(", "),
         };
-        println!("   {:<8} {}  {}", s.resolver, pad(view, 14), what);
+        println!("   {:<8} {}  {}", s.resolver, pad(view, 20), what);
     }
     let new = d.ips.iter().filter(|ip| !known.contains(ip)).count();
     let failed = d.sightings.iter().filter(|s| s.error.is_some()).count();
     println!(
-        "   共 {} 个节点，其中 {new} 个不在种子里（标 *）{}",
+        "   {} nodes, {new} not in the seeds (marked *){}",
         d.ips.len(),
         if failed > 0 {
-            format!("；{failed} 次查询失败")
+            format!("; {failed} queries failed")
         } else {
             String::new()
         }
     );
 }
 
-/// 写出种子文件（只含本次发现的节点）。
+/// Write a seeds file (containing only the nodes found in this run).
 fn write(path: &Path, results: &[GroupDiscovery]) -> Result<()> {
     let mut groups = BTreeMap::new();
     for d in results {
@@ -105,10 +105,10 @@ fn write(path: &Path, results: &[GroupDiscovery]) -> Result<()> {
         "groups": groups,
     });
     let text = serde_json::to_string_pretty(&json)? + "\n";
-    std::fs::write(path, text).with_context(|| format!("无法写入 {}", path.display()))
+    std::fs::write(path, text).with_context(|| format!("cannot write {}", path.display()))
 }
 
-/// 按终端显示宽度补齐（中日韩字符算两列）。
+/// Pad to a terminal display width (CJK characters count as two columns).
 fn pad(s: &str, width: usize) -> String {
     let w: usize = s.chars().map(|c| if c.is_ascii() { 1 } else { 2 }).sum();
     format!("{s}{}", " ".repeat(width.saturating_sub(w)))

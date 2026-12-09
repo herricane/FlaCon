@@ -1,6 +1,8 @@
-//! 域名发现日志：把经过代理的每个新域名追加写入文件，用于实测补全域名池。
+//! Domain log: appends every new domain seen by the proxy to a file, used to complete the domain
+//! pool from real-world traffic.
 //!
-//! 格式：每行 `UTC 时间<TAB>域名<TAB>所属组（未命中为 -）`。同一次运行内每个域名只记一次。
+//! Format: one line per domain, `UTC time<TAB>domain<TAB>group (- if none)`. Each domain is written
+//! once per run.
 
 use std::collections::HashSet;
 use std::fs::{File, OpenOptions};
@@ -18,13 +20,13 @@ pub struct DomainLog {
 
 impl DomainLog {
     pub fn open(path: &Path) -> Result<Self> {
-        // 转成绝对路径，启动时打印出来用户才知道文件在哪
+        // Make the path absolute so the startup banner tells the user exactly where the file is
         let path = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
         let file = OpenOptions::new()
             .create(true)
             .append(true)
             .open(&path)
-            .with_context(|| format!("无法打开域名日志 {}", path.display()))?;
+            .with_context(|| format!("cannot open domain log {}", path.display()))?;
         Ok(Self {
             path,
             inner: Mutex::new((file, HashSet::new())),
@@ -35,7 +37,8 @@ impl DomainLog {
         &self.path
     }
 
-    /// 记录一个域名；本次运行已记录过则忽略。写失败只记日志，不影响代理。
+    /// Records a domain, unless already recorded in this run. Write errors are only logged and never
+    /// affect the proxy.
     pub fn record(&self, domain: &str, group: Option<&str>) {
         let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let (file, seen) = &mut *guard;
@@ -44,12 +47,12 @@ impl DomainLog {
         }
         let line = format!("{}\t{}\t{}\n", utc_now(), domain, group.unwrap_or("-"));
         if let Err(e) = file.write_all(line.as_bytes()) {
-            tracing::warn!(path = %self.path.display(), "写域名日志失败：{e}");
+            tracing::warn!(path = %self.path.display(), "failed to write domain log: {e}");
         }
     }
 }
 
-/// 当前 UTC 时间，RFC 3339 格式（精确到秒）。
+/// Current UTC time in RFC 3339 format (second precision).
 pub fn utc_now() -> String {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -60,7 +63,7 @@ pub fn utc_now() -> String {
 fn format_utc(secs: u64) -> String {
     let days = (secs / 86_400) as i64;
     let rem = secs % 86_400;
-    // Howard Hinnant 的 civil_from_days 算法
+    // Howard Hinnant's civil_from_days algorithm
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);

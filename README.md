@@ -1,187 +1,195 @@
-# FlaCon（Flash Console）
+# FlaCon (Flash Console)
 
-主机下载加速工具，完全在本地运行。它在你的电脑上给厂商**官方** CDN 的各个节点测速，选出最快的一个，再让游戏主机通过这台电脑上的代理连到那个节点下载。
+English | [简体中文](README.zh-CN.md)
 
-- **只选路**：不解密、不篡改、不缓存。HTTPS 流量原样转发，证书仍由主机自己校验。
-- **纯本地**：没有自建服务器，不上传任何数据。
-- **当前支持**：Nintendo Switch（阶段 1）。PS4/PS5 在计划中，见 [docs/PLAN.md](docs/PLAN.md)。
+A game console download accelerator that runs entirely on your own machine. It probes the console maker's **official** CDN edge nodes from your computer, picks the fastest one, and lets the console download through a proxy on that computer that connects to the chosen node.
 
-> ⚠️ **FlaCon 停止后主机会断网。** 不用时请把主机的代理服务器设置改回"不使用"。
+- **Routing only**: no decryption, no tampering, no caching. HTTPS traffic is passed through untouched, and the console still verifies the certificates itself.
+- **Fully local**: no servers of our own, no data uploaded anywhere.
+- **Currently supported**: Nintendo Switch. PS4/PS5 support is planned, see [docs/PLAN.md](docs/PLAN.md).
+
+> ⚠️ **The console loses internet access when FlaCon stops.** When you're not using it, set the console's proxy setting back to "Off".
 
 ---
 
-## 快速开始
+## Quick start
 
-### 0. 准备
+### 0. Prerequisites
 
-- 一台和 Switch 在**同一个局域网**里的电脑（macOS 或 Windows），运行期间要保持开机。"同一个局域网"指接在同一台路由器上，不要求连同一个 WiFi：比如电脑插网线、Switch 连 WiFi 也可以。但**访客网络**或开了 **AP 隔离**的 WiFi 不行，那样设备之间互相访问不到。
-- 关闭电脑上的代理软件（Clash、Surge 等），**包括 TUN / 虚拟网卡模式和系统代理**。不关的话测速和下载路径都不准，见[常见问题](#常见问题)。
-- 安装 Rust 工具链（只编译时需要）：<https://rustup.rs>，或者 macOS 上用 `brew install rust`。
+- A computer (macOS or Windows) on the **same local network** as the Switch, kept on while FlaCon runs. "Same local network" means connected to the same router. They don't have to be on the same Wi-Fi: a wired computer and a Switch on Wi-Fi works too. A **guest network** or Wi-Fi with **AP/client isolation** does not work, because devices can't reach each other there.
+- Turn off proxy software on the computer (Clash, Surge, etc.), **including TUN / virtual network adapter mode and system proxy**. Otherwise both the probing and the download path are skewed, see the [FAQ](#faq).
+- Install the Rust toolchain (only needed to build): <https://rustup.rs>, or `brew install rust` on macOS.
 
-### 1. 编译
+### 1. Build
 
-在项目根目录运行：
+From the project root:
 
 ```bash
 cargo build --release
 ```
 
-生成的程序在 `target/release/flacon`（Windows 上是 `target\release\flacon.exe`），下面的命令都在项目根目录运行。
+The binary is `target/release/flacon` (`target\release\flacon.exe` on Windows). The commands below are run from the project root.
 
-### 2. 启动
+### 2. Start
 
 ```bash
 ./target/release/flacon run
 ```
 
-不需要准备配置文件，直接用默认配置：监听 8080 端口，开启域名日志。启动后会打印类似下面的内容，**记下"服务器"和"端口"**：
+No config file is needed; the defaults listen on port 8080 with the domain log enabled. On startup it prints something like the following. **Note the Server and Port**:
 
 ```
-FlaCon 0.1.0 已启动，监听 0.0.0.0:8080
-加速组：switch-atum, switch-atumn, switch-sun, switch-aqua
-域名发现日志：/Users/you/Library/Application Support/FlaCon/flacon-domains.log
+FlaCon 0.1.0 started, listening on 0.0.0.0:8080
+Acceleration groups: switch-atum, switch-atumn, switch-sun, switch-aqua
+Domain log: /Users/you/Library/Application Support/FlaCon/flacon-domains.log
 
-在 Switch 上设置：设置 → 互联网 → 互联网设置 → 选择当前网络 → 更改设置 → 代理服务器设置
-  代理服务器：启用    服务器：192.168.1.23    端口：8080    认证：不使用
+On your Switch: System Settings → Internet → Internet Settings → (your network) → Change Settings → Proxy Settings
+  Proxy Settings: On    Server: 192.168.1.23    Port: 8080    Authentication: Off
 ```
 
-之后它会在后台给各节点测速，大约 10 秒，每组打印一行 `选点完成` 就生效了。测速完成前 Switch 也能正常联网，只是还没走加速节点。
+It then probes the nodes in the background, which takes about 10 seconds. Acceleration is active once each group logs a `node selected` line. Until then the Switch can still go online, it just doesn't use the accelerated nodes yet.
 
-之后它会自动维护节点：先通过多地区节点发现补充候选节点（约 25 秒）并重新测速；运行期间每 10 分钟重测一次，只有新节点比当前快 20% 以上才切换；如果正在用的节点连不上，会立刻切到备用节点。
+After that, FlaCon maintains the nodes automatically:
+- It runs multi-region discovery to find more candidate nodes (about 25 seconds) and probes again.
+- While running, it re-probes every 10 minutes, and only switches when a new node is more than 20% faster than the current one.
+- If the node in use becomes unreachable, it switches to a backup immediately.
 
-如果提示 8080 端口被占用，可以临时换一个端口：`flacon run --port 8081`；或者永久修改：`flacon config set port 8081`。见[配置](#配置)。
+If port 8080 is already in use, pick another one for this run with `flacon run --port 8081`, or change it permanently with `flacon config set port 8081`. See [Configuration](#configuration).
 
-> macOS 首次运行时如果弹出"是否允许 flacon 接受传入网络连接"，请选**允许**，否则 Switch 连不上。
+> On macOS, if a dialog asks whether to allow flacon to accept incoming network connections on first run, choose **Allow**, otherwise the Switch can't connect.
 
-### 3. 设置 Switch
+### 3. Set up the Switch
 
-1. 打开 **设置 → 互联网 → 互联网设置**，选中当前连接的网络 → **更改设置**。
-2. **代理服务器设置** 选 **启用**：
-   - 服务器：上一步打印的 IP（例如 `192.168.1.23`）
-   - 端口：上一步打印的端口（默认 `8080`）
-   - 认证：不使用
-3. **保存**，然后做一次 **连接测试**，能连上就说明代理通了。
+1. Open **System Settings → Internet → Internet Settings**, select the network you're connected to → **Change Settings**.
+2. Set **Proxy Settings** to **On**:
+   - Server: the IP printed in the previous step (e.g. `192.168.1.23`)
+   - Port: the port printed in the previous step (default `8080`)
+   - Authentication: Off
+3. **Save**, then run a **connection test**. If it connects, the proxy works.
 
-### 4. 停止
+### 4. Stop
 
-在运行 FlaCon 的终端按 **Ctrl-C**。它会打印本次的统计汇总。**记得把 Switch 的代理服务器设置改回"不使用"。**
+Press **Ctrl-C** in the terminal running FlaCon. It prints a summary of the session. **Remember to set the Switch's proxy setting back to "Off".**
 
 ---
 
-## 怎么测加速效果
+## Measuring the speed-up
 
-Switch 下载时不显示实时速度，所以用**下载同一个游戏的耗时**来对比。终端里 FlaCon 每 5 秒会打印一次经过它的实时速度，可以作为参考。
+The Switch doesn't show a live download speed, so compare **the time it takes to download the same game**. FlaCon prints the throughput passing through it every 5 seconds, which you can use as a reference.
 
-1. 选一个几 GB 的游戏或体验版。已经装过的可以在"数据管理"里**删除软件**（不是删除存档），再从 eShop 或"重新下载"。
-2. **不开代理**下载一次，用秒表计时；或者记下下载 2 分钟后的进度。
-3. 删除软件，**开代理**（按上面第 2、3 步）再下载一次，同样计时。
-4. 最好**交替重复几次**（不开 → 开 → 不开 → 开）。网速随时段波动，CDN 也可能在第二次下载时已经有缓存，单次对比不可靠。
+1. Pick a game or demo of a few GB. If it's already installed, **delete the software** (not the save data) under Data Management, then download it again from the eShop or via "Redownload".
+2. Download it once **without the proxy** and time it with a stopwatch. Alternatively, note the progress after 2 minutes.
+3. Delete the software, **enable the proxy** (steps 2 and 3 above), download again and time it the same way.
+4. Ideally **alternate several times** (off → on → off → on). Network speed varies over the day, and the CDN may already have the content cached on the second download, so a single comparison isn't reliable.
 
-运行期间可以另开一个终端查看状态：
+While it runs, check the status from another terminal:
 
 ```bash
 ./target/release/flacon status
 ```
 
 ```
-FlaCon 0.1.0  运行 5m12s  监听 0.0.0.0:8080
-连接：共 37，活动 4，加速 12，回退 0，失败 0
-流量：↓ 3.2 GB  ↑ 18.5 MB
+FlaCon 0.1.0  up 5m12s  listening on 0.0.0.0:8080
+Connections: total 37, active 4, accelerated 12, fallback 0, failed 0
+Traffic: ↓ 3.2 GB  ↑ 18.5 MB
+Switches: 0 failovers, 1 after re-probe
 
-加速组：
-  switch-atum    主 23.55.39.135      114ms  备 23.55.39.156, 203.116.175.43
+Acceleration groups:
+  switch-atum    primary 23.200.230.186     48ms  backups 23.208.12.150, 23.208.12.144
+                 probed 1m53s ago, 107 candidates, 1 switches
   ...
 
-域名（按流量）：
-  atum.hac.lp1.d4c.nintendo.net                 switch-atum    ↓     3.1 GB  ↑    12.0 MB  连接 8
+Domains (by traffic):
+  atum.hac.lp1.d4c.nintendo.net                 switch-atum    ↓     3.1 GB  ↑    12.0 MB  conns 8
   ...
 ```
 
-- **加速**：命中加速域名并连到了优选节点的连接数。下载时这个数应该在涨。
-- **回退**：命中加速域名，但优选节点不可用或还没测完，改走了系统 DNS。
-- **域名（按流量）**：哪些域名流量最大。组显示为 `-` 的是没在加速列表里的域名。
+- **accelerated**: connections to an accelerated domain that went to a selected node. This should go up while downloading.
+- **fallback**: connections to an accelerated domain that went through system DNS instead, because the selected nodes were unavailable or probing hadn't finished.
+- **Measured node throughput**: real download rates per node, shown once large downloads have gone through it.
+- **Domains (by traffic)**: the domains with the most traffic. A group shown as `-` means the domain isn't in the acceleration list.
 
-### 测完请提供
+### What to send back after testing
 
-1. 开、关代理的下载耗时（或速度）对比。
-2. **域名发现日志** `flacon-domains.log`。它和配置文件在同一个目录：macOS 上是 `~/Library/Application Support/FlaCon/`，Windows 上是 `%APPDATA%\FlaCon\`。启动时会打印完整路径，`flacon config get domain_log` 也能查到。它记录了 Switch 经过代理访问的所有域名，每行格式是 `时间(UTC)  域名  所属加速组`，`-` 表示不在加速列表里。用它可以检查 Switch 下载时是否还用到了没被加速的域名。
-3. `flacon status` 的输出。
+1. Download time (or speed) with and without the proxy.
+2. The **domain log** `flacon-domains.log`. It sits in the same directory as the config file: `~/Library/Application Support/FlaCon/` on macOS, `%APPDATA%\FlaCon\` on Windows. The full path is printed on startup, and `flacon config get domain_log` shows it too. It records every domain the Switch accessed through the proxy, one per line as `time(UTC)  domain  group`, where `-` means not in the acceleration list. It shows whether the Switch used domains that aren't accelerated yet.
+3. The output of `flacon status`.
 
 ---
 
-## 命令
+## Commands
 
-| 命令 | 说明 |
+| Command | Description |
 |---|---|
-| `flacon run` | 启动代理，后台测速选点，每 5 秒打印吞吐；Ctrl-C 停止。`--port 8081` 临时换端口（不写入配置） |
-| `flacon probe` | 只测速不启动代理，打印每组节点排名。`-g switch-atum` 只测一组，`-n 20` 显示前 20 名 |
-| `flacon status` | 查看运行中代理的状态（只能在运行 FlaCon 的那台电脑上查），`--json` 输出原始数据。用 `run --port` 临时换过端口时，这里也要加同样的 `--port` |
-| `flacon config show` | 查看所有配置项的当前值，以及配置文件位置 |
-| `flacon config set <项> <值>` | 修改一项并保存，例如 `flacon config set port 8081` |
-| `flacon config get <项>` / `unset <项>` | 读取一项 / 恢复默认值 |
-| `flacon config path` | 显示配置文件路径 |
-| `flacon discover` | 以国内各省/运营商、港日新美等 22 个地区的视角查询各组的 CDN 节点，标出不在内置种子里的新节点。`--write-seeds 文件` 把结果写成种子文件 |
+| `flacon run` | Start the proxy, probe and select nodes in the background, print throughput every 5 seconds; Ctrl-C stops. `--port 8081` uses another port for this run only (not saved) |
+| `flacon probe` | Probe without starting the proxy and print the node ranking per group. `-g switch-atum` probes one group, `-n 20` shows the top 20 |
+| `flacon status` | Show the status of the running proxy (only on the computer running FlaCon); `--json` prints the raw data. If you changed the port with `run --port`, pass the same `--port` here |
+| `flacon config show` | Show all settings, their current values, and the config file location |
+| `flacon config set <key> <value>` | Change a setting and save it, e.g. `flacon config set port 8081` |
+| `flacon config get <key>` / `unset <key>` | Read a setting / restore its default |
+| `flacon config path` | Print the config file path |
+| `flacon discover` | Query each group's CDN nodes from the viewpoint of 22 regions (Chinese provinces and ISPs, Hong Kong, Japan, Singapore, US, …) and mark nodes not in the built-in seeds. `--write-seeds <file>` writes the result as a seeds file |
 
-全局参数：`-c <文件>` 使用指定的配置文件，而不是默认位置的那个；`-v` / `-vv` 输出更详细的日志，比如每条连接走了哪个节点。
+Global options: `-c <file>` uses the given config file instead of the default one; `-v` / `-vv` prints more detailed logs, such as which node each connection used.
 
-## 配置
+## Configuration
 
-**不需要手动编辑文件，用 `flacon config` 命令修改即可**：
+**No need to edit files by hand, use `flacon config`**:
 
 ```bash
-flacon config show                  # 查看所有配置项、当前值和说明
-flacon config set port 8081         # 改监听端口（Switch 上的端口也要跟着改）
-flacon config set domain_log ""     # 关闭域名日志
-flacon config unset port            # 恢复默认
+flacon config show                  # all settings, current values and descriptions
+flacon config set port 8081         # change the listen port (change it on the Switch too)
+flacon config set domain_log ""     # disable the domain log
+flacon config unset port            # restore the default
 ```
 
-配置保存在用户配置目录下的 `flacon.toml`：
+Settings are stored in `flacon.toml` in the user config directory:
 
-| 系统 | 位置 |
+| OS | Location |
 |---|---|
 | macOS | `~/Library/Application Support/FlaCon/flacon.toml` |
 | Windows | `%APPDATA%\FlaCon\flacon.toml` |
 | Linux | `~/.config/FlaCon/flacon.toml` |
 
-没有这个文件时使用默认配置；第一次执行 `flacon config set` 时会自动创建。所有配置项和默认值见 [flacon.example.toml](flacon.example.toml)。
+Without this file the defaults are used. It is created the first time you run `flacon config set`. All settings and their defaults are listed in [flacon.example.toml](flacon.example.toml).
 
-## 工作原理
+## How it works
 
-1. **候选节点**：每组加速域名（例如 Switch 下载游戏用的 `atum.hac.lp1.d4c.nintendo.net`）的候选 IP 有三个来源：系统 DNS、内置种子 `data/seeds.json`，以及运行时的**多地区节点发现**。节点发现通过 DoH（加密 DNS，阿里 AliDNS 和腾讯 DNSPod）带上各地区网段（ECS）查询，CDN 会按网段返回当地的边缘节点，这样就能收集到不同省份、运营商甚至海外的节点。
-2. **测速和校验**：对每个候选 IP 做 TCP 建连加 TLS 握手，用原域名作为 SNI，并用任天堂的 CA 证书校验对方证书，确保连到的是真正的任天堂 CDN 节点。按"建连 + 握手耗时"和失败率打分，选出主节点和 2 个备用节点。每 10 分钟重测一次，新节点要比当前主节点快 20% 以上才切换，避免来回跳。
-3. **代理**：Switch 发起 HTTPS 连接时会先发 `CONNECT 域名:443` 给代理。域名在加速列表里时，FlaCon 依次连接主节点、备用节点，都不通就走系统 DNS；其它域名正常解析直连。之后的字节原样转发。
-4. **故障切换**：主节点连不上时，同一个请求内就改连备用节点，备用节点随即升为主节点，故障节点冷却 60 秒，同时提前触发一轮重测。
-5. **实测速度**：经过优选节点的大流量连接（≥ 1MB）会记录真实下载速率，可在 `flacon status` 的"节点实测"里看到。Switch CDN 的下载需要主机的客户端证书，FlaCon 无法自己下载内容做吞吐测试，所以用真实流量来衡量。
+1. **Candidate nodes**: for each group of accelerated domains (e.g. `atum.hac.lp1.d4c.nintendo.net`, which the Switch uses to download games), candidate IPs come from three sources: system DNS, the built-in seeds in `data/seeds.json`, and **multi-region discovery** at runtime. Discovery queries DNS over HTTPS (AliDNS and DNSPod) with the subnet of each region attached (ECS). The CDN answers with edge nodes local to that subnet, which yields nodes across Chinese provinces and ISPs and abroad.
+2. **Probing and verification**: each candidate IP gets a TCP connect plus TLS handshake, using the original domain as SNI. The certificate is verified against Nintendo's CA to make sure it's a genuine Nintendo CDN node. Nodes are scored by connect + handshake time and failure rate, and a primary plus 2 backups are selected. Probing repeats every 10 minutes, and a new node has to be more than 20% faster than the current primary to replace it, which avoids flapping.
+3. **Proxy**: for an HTTPS connection the Switch first sends `CONNECT domain:443` to the proxy. If the domain is in the acceleration list, FlaCon tries the primary, then the backups, and falls back to system DNS if none connect. Other domains are resolved and connected normally. After that, bytes are forwarded as-is.
+4. **Failover**: when the primary can't be reached, the same request moves on to a backup, which becomes the new primary. The failed node is put on a 60-second cooldown and a re-probe is triggered early.
+5. **Measured throughput**: large connections (≥ 1 MB) through a selected node record their real download rate, shown under "Measured node throughput" in `flacon status`. Switch CDN downloads require the console's client certificate, so FlaCon can't download content itself to test throughput; real traffic is used instead.
 
-## 常见问题
+## FAQ
 
-**Switch 连接测试失败 / 无法连接到代理**
-- 确认 FlaCon 正在运行，Switch 和电脑接在同一台路由器上，且不是访客网络或开了 AP 隔离的 WiFi。
-- 确认填的 IP 和端口是启动时打印的那个。电脑换了网络或重启路由器后 IP 可能会变。
-- macOS：系统设置 → 网络 → 防火墙，允许 flacon 接受传入连接。Windows：首次运行弹出防火墙提示时允许"专用网络"。
+**Switch connection test fails / can't connect to the proxy**
+- Make sure FlaCon is running, the Switch and the computer are on the same router, and it isn't a guest network or Wi-Fi with AP isolation.
+- Make sure the IP and port are the ones printed on startup. The computer's IP may change after switching networks or restarting the router.
+- macOS: System Settings → Network → Firewall, allow incoming connections for flacon. Windows: when the firewall prompt appears on first run, allow "Private networks".
 
-**启动时提示"系统 DNS 返回了非公网地址，可能开启了代理软件"**
-电脑上开着 Clash/Surge 一类的 TUN 或 fake-IP 模式。请关掉代理软件后重启 FlaCon。与代理软件共存是计划中的高阶功能。
+**Startup warns that system DNS returned a non-public address, possibly because proxy software is running**
+The computer is running Clash/Surge or similar in TUN or fake-IP mode. Turn off the proxy software and restart FlaCon. Coexisting with proxy software is a planned advanced feature.
 
-**提示"无法监听 0.0.0.0:8080，端口可能被占用"**
-换个端口：`flacon run --port 8081` 只对这次生效；`flacon config set port 8081` 永久生效。Switch 上的端口也要一起改。
+**"cannot listen on 0.0.0.0:8080; the port may be in use"**
+Use another port: `flacon run --port 8081` for this run only, or `flacon config set port 8081` permanently. Change the port on the Switch too.
 
-**停止 FlaCon 后 Switch 上不了网**
-这是代理模式的特性：主机所有流量都要经过代理。把 Switch 的代理服务器设置改回"不使用"即可。
+**The Switch can't go online after FlaCon stops**
+That's how proxy mode works: all of the console's traffic goes through the proxy. Set the Switch's proxy setting back to "Off".
 
-## 当前限制
+## Current limitations
 
-- 选点依据的是建连 + 握手延迟；真实下载速率目前只统计、展示，还不参与选点。
-- 只能发现 TCP 连不上的故障；节点能连上但下载很慢，要等下一轮重测才会被换掉。
-- 明文 HTTP 请求每次新建连接，不复用。Switch 下载走 HTTPS，不受影响。
-- 假定电脑上没有开代理软件。
+- Nodes are selected by connect + handshake latency. Real download rates are only recorded and displayed for now; they don't affect selection yet.
+- Only TCP connection failures are detected. A node that connects but downloads slowly is only replaced at the next re-probe.
+- Plain HTTP requests open a new connection each time, without reuse. Switch downloads use HTTPS and are unaffected.
+- Assumes no proxy software is running on the computer.
 
-## 开发
+## Development
 
 ```bash
-cargo test --workspace                                  # 测试
-cargo clippy --workspace --all-targets -- -D warnings   # 静态检查
-cargo fmt --all                                         # 格式化
+cargo test --workspace                                  # tests
+cargo clippy --workspace --all-targets -- -D warnings   # lints
+cargo fmt --all                                         # formatting
 ```
 
-代码结构和开发计划见 [docs/PLAN.md](docs/PLAN.md)。
+See [docs/PLAN.md](docs/PLAN.md) for the code structure and development plan.

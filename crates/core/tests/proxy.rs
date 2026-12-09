@@ -1,4 +1,4 @@
-//! 代理端到端测试：本机假上游 + 真实代理。
+//! End-to-end proxy tests: fake local upstreams plus the real proxy.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -11,7 +11,7 @@ use flacon_core::selector::Selection;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-/// 启动一个上游：把收到的头一段数据原样加上前缀 "ECHO:" 回写，然后继续回显。
+/// Starts an upstream that writes back the first chunk it receives prefixed with "ECHO:", then keeps echoing.
 async fn echo_upstream() -> SocketAddr {
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap();
@@ -83,14 +83,14 @@ async fn read_until(s: &mut TcpStream, needle: &[u8]) -> Vec<u8> {
             let n = s.read(&mut buf).await.unwrap();
             assert!(
                 n > 0,
-                "连接提前关闭，已收到：{:?}",
+                "connection closed early, received so far: {:?}",
                 String::from_utf8_lossy(&out)
             );
             out.extend_from_slice(&buf[..n]);
         }
     })
     .await
-    .expect("等待响应超时");
+    .expect("timed out waiting for the response");
     out
 }
 
@@ -117,7 +117,7 @@ async fn connect_tunnel_uses_selected_ip() {
     );
 
     let mut c = TcpStream::connect(s.proxy).await.unwrap();
-    // 请求头之后紧跟隧道数据（客户端可能这样做），也要正确转发
+    // Tunnel data right after the request head (clients may do this) must be relayed too
     let req = format!(
         "CONNECT x.wild.invalid:{} HTTP/1.1\r\nHost: x.wild.invalid\r\n\r\nhello",
         up.port()
@@ -160,7 +160,7 @@ async fn unmatched_domain_goes_direct() {
 #[tokio::test]
 async fn unreachable_accelerated_domain_returns_502() {
     let s = setup("502").await;
-    // 没有选点结果，回退系统解析；.invalid 永远解析不到
+    // No selection, so fall back to system DNS; .invalid never resolves
     let mut c = TcpStream::connect(s.proxy).await.unwrap();
     c.write_all(b"CONNECT accel.invalid:443 HTTP/1.1\r\n\r\n")
         .await
@@ -216,7 +216,7 @@ async fn status_endpoint_and_info_page() {
 
     let mut c = TcpStream::connect(s.proxy).await.unwrap();
     c.write_all(b"GET / HTTP/1.1\r\n\r\n").await.unwrap();
-    assert!(read_to_end(&mut c).await.contains("代理运行中"));
+    assert!(read_to_end(&mut c).await.contains("proxy is running"));
 
     let mut c = TcpStream::connect(s.proxy).await.unwrap();
     c.write_all(b"garbage\r\n\r\n").await.unwrap();
@@ -237,8 +237,9 @@ async fn status_requests_are_not_counted() {
     assert_eq!((c.connections_total, c.connections_active), (0, 0));
 }
 
-/// 连不上的优选 IP：假上游只监听 127.0.0.1，连 [::1] 的同一端口会被立即拒绝。
-/// （不用 127.0.0.2：macOS 上它不可达，连接会一直挂到超时。）
+/// An unreachable preferred IP: the fake upstream only listens on 127.0.0.1, so the same port on
+/// [::1] is refused immediately.
+/// (Not 127.0.0.2: it is unreachable on macOS and the connection hangs until the timeout.)
 const DEAD: &str = "::1";
 
 #[tokio::test]
@@ -255,26 +256,26 @@ async fn dead_primary_fails_over_to_backup_immediately() {
         },
     );
 
-    // 第一条连接：主节点连不上 → 同一请求内改连备用节点，成功
+    // First connection: the primary is unreachable → the same request moves to the backup and succeeds
     for round in 0..2 {
         let mut c = TcpStream::connect(s.proxy).await.unwrap();
         c.write_all(format!("CONNECT accel.invalid:{} HTTP/1.1\r\n\r\nhi", up.port()).as_bytes())
             .await
             .unwrap();
         let got = read_until(&mut c, b"ECHO:hi").await;
-        assert!(got.starts_with(b"HTTP/1.1 200 "), "第 {round} 轮");
+        assert!(got.starts_with(b"HTTP/1.1 200 "), "round {round}");
     }
 
     let st = s.engine.status();
     let g = &st.groups[0];
-    // 备用节点已提升为主节点，故障节点排在最后并处于冷却中
+    // The backup has been promoted; the failed node is last and in cooldown
     assert_eq!(g.primary, Some(up.ip()));
     assert_eq!(g.backups, [dead]);
     assert_eq!(g.cooling, [dead]);
     assert_eq!(g.switches, 1);
     assert_eq!(st.counters.failovers, 1);
     assert_eq!(st.counters.connections_accelerated, 2);
-    // 第二条连接直接走新的主节点，不再尝试故障节点
+    // The second connection goes straight to the new primary without trying the failed node
     let dead_node = st.nodes.iter().find(|n| n.ip == dead).unwrap();
     assert_eq!(dead_node.failures, 1);
 }
@@ -291,7 +292,7 @@ async fn all_preferred_dead_falls_back_to_system_dns() {
             score: 1.0,
         },
     );
-    // localhost 属于加速组 g：优选节点全不可用 → 回退系统解析 → 127.0.0.1
+    // localhost is in group g: all selected nodes unusable → fall back to system DNS → 127.0.0.1
     let mut c = TcpStream::connect(s.proxy).await.unwrap();
     c.write_all(format!("CONNECT localhost:{} HTTP/1.1\r\n\r\nyo", up.port()).as_bytes())
         .await
@@ -301,7 +302,7 @@ async fn all_preferred_dead_falls_back_to_system_dns() {
     let st = s.engine.status();
     assert_eq!(st.counters.connections_fallback, 1);
     assert_eq!(st.counters.connections_accelerated, 0);
-    // 冷却期间路由里没有优选 IP，直接走系统解析
+    // During cooldown the route has no selected IPs, so it goes straight to system DNS
     let (group, ips) = s.engine.route("localhost");
     assert_eq!(group, Some("g"));
     assert!(ips.is_empty());
