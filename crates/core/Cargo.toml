@@ -1,0 +1,10 @@
+[package]
+name = "flacon-core"
+description = "FlaCon 内核：域名匹配、节点发现、测速选路、本地代理"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "flacon_core"

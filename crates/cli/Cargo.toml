@@ -1,0 +1,18 @@
+[package]
+name = "flacon-cli"
+description = "FlaCon 命令行：主机下载加速（官方 CDN 选路 + 本地 HTTP 代理）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "flacon"
+path = "src/main.rs"
+
+[dependencies]
+flacon-core.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
