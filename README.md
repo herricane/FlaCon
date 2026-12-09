@@ -185,6 +185,7 @@ Settings live in `flacon.toml` in your user config directory, shared by the app 
 2. **Probing and verification**: each candidate gets a TCP connect plus TLS handshake, using the original domain as SNI. The certificate is verified against Nintendo's CA to make sure it's a genuine Nintendo CDN node. Nodes are scored by connect + handshake time and failure rate, and a primary plus 2 backups are selected.
 3. **Proxy**: for an HTTPS connection the console first sends `CONNECT domain:443`. If the domain is in the acceleration list, FlaCon tries the primary, then the backups, and falls back to system DNS if none connect. Other domains are resolved and connected normally. After that, bytes are forwarded as-is. Plain HTTP requests (PlayStation downloads) are forwarded with keep-alive, so the many range requests of a download reuse one connection to the node.
 4. **Staying on the best node**:
+   - Startup begins with a quick round (one handshake per candidate) so acceleration starts within about 2 seconds; a full round follows at once and takes the best node it finds.
    - Discovery runs in the background after startup (about 25 seconds) and probes again, switching only to a clearly faster node.
    - Every 10 minutes it re-probes, and only switches when a new node is more than 20% faster, which avoids flapping.
    - When the node in use can't be reached, the same request moves on to a backup, which becomes the new primary. The failed node cools down for 60 seconds and a re-probe starts early.

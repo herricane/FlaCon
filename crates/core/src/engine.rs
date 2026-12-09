@@ -16,7 +16,7 @@ use tokio::task::JoinSet;
 
 use crate::candidates;
 use crate::catalog::{Group, Platform};
-use crate::config::Config;
+use crate::config::{Config, ProbeConfig};
 use crate::discovery;
 use crate::domain_log::DomainLog;
 use crate::matcher::Matcher;
@@ -54,9 +54,36 @@ pub struct Engine {
 #[derive(Debug, Default)]
 struct GroupState {
     selection: Option<Selection>,
+    /// The selection comes from the quick start-up round; the first full round may replace it
+    /// without counting as a switch.
+    provisional: bool,
     last_probe: Option<Instant>,
     candidates: usize,
     switches: u64,
+}
+
+/// A probe round: the quick one at start-up, or a full one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pass {
+    /// One handshake per candidate with a short timeout: a good node fast, if not the best.
+    Quick,
+    Full,
+}
+
+/// Timeout of each quick-round handshake. The nodes worth having answer well within it.
+const QUICK_TIMEOUT_MS: u64 = 1200;
+
+impl Pass {
+    fn config(self, cfg: &ProbeConfig) -> ProbeConfig {
+        match self {
+            Pass::Full => cfg.clone(),
+            Pass::Quick => ProbeConfig {
+                rounds: 1,
+                timeout_ms: cfg.timeout_ms.min(QUICK_TIMEOUT_MS),
+                ..cfg.clone()
+            },
+        }
+    }
 }
 
 /// Runtime status as shown by `flacon status`.
@@ -223,8 +250,11 @@ impl Engine {
         let probe_every = Duration::from_secs(self.config.probe.interval_secs);
         let discover_every = Duration::from_secs(self.config.discovery.interval_secs);
         let mut next_discovery = Instant::now();
+        // A quick round first, so acceleration starts within a second or two; the full round
+        // follows at once and may refine the choice
+        self.probe_all(Pass::Quick).await;
         loop {
-            self.probe_all().await;
+            self.probe_all(Pass::Full).await;
             if self.config.discovery.enabled && Instant::now() >= next_discovery {
                 next_discovery = Instant::now() + discover_every;
                 let new = self.refresh_discovery().await;
@@ -288,12 +318,12 @@ impl Engine {
     }
 
     /// Probes all groups and updates their selections.
-    pub async fn probe_all(self: &Arc<Self>) {
-        // Groups are probed in parallel, so startup takes about as long as the slowest group
+    async fn probe_all(self: &Arc<Self>, pass: Pass) {
+        // Groups are probed in parallel, so a round takes about as long as the slowest group
         let mut set = JoinSet::new();
         for idx in 0..self.groups.len() {
             let this = Arc::clone(self);
-            set.spawn(async move { this.probe_group(&this.groups[idx]).await });
+            set.spawn(async move { this.probe_group(&this.groups[idx], pass).await });
         }
         while let Some(joined) = set.join_next().await {
             if let Err(e) = joined {
@@ -309,7 +339,7 @@ impl Engine {
     }
 
     /// Probes one group and updates its selection under the hysteresis rule.
-    async fn probe_group(&self, group: &Group) {
+    async fn probe_group(&self, group: &Group, pass: Pass) {
         let dns_timeout = Duration::from_millis(self.config.probe.timeout_ms);
         let started = Instant::now();
         let mut cands = candidates::gather(group, &self.seeds, dns_timeout).await;
@@ -338,7 +368,8 @@ impl Engine {
                 return;
             }
         };
-        let results = prober::probe_ips(&target, &cands.ips, &self.config.probe).await;
+        let results =
+            prober::probe_ips(&target, &cands.ips, &pass.config(&self.config.probe)).await;
 
         // Nodes that probed OK leave cooldown
         {
@@ -348,10 +379,15 @@ impl Engine {
             }
         }
 
-        let first = current.is_none();
+        let provisional = read(&self.state)
+            .get(&group.id)
+            .is_some_and(|s| s.provisional);
+        // Replacing the quick round's pick is still part of the initial selection
+        let first = current.is_none() || provisional;
         let outcome = selector::reselect(
             &results,
-            current.as_ref().map(|s| s.primary),
+            // The quick round's pick gets no hysteresis bonus: the full round just takes the best
+            current.as_ref().filter(|_| !provisional).map(|s| s.primary),
             self.config.probe.switch_margin(),
             BACKUPS,
         );
@@ -361,13 +397,14 @@ impl Engine {
         let st = state.entry(group.id.clone()).or_default();
         st.last_probe = Some(Instant::now());
         st.candidates = cands.ips.len();
+        st.provisional = pass == Pass::Quick;
         match outcome {
             Reselect::Switched(sel) => {
                 if first {
                     tracing::info!(
                         group = %group.id, primary = %sel.primary,
                         score_ms = format_args!("{:.0}", sel.score), backups = ?sel.backups,
-                        usable, candidates = cands.ips.len(), elapsed_ms, "node selected"
+                        usable, candidates = cands.ips.len(), elapsed_ms, ?pass, "node selected"
                     );
                 } else {
                     st.switches += 1;
