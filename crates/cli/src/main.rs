@@ -5,6 +5,7 @@ use anyhow::Result;
 use clap::{Args, Parser, Subcommand};
 use flacon_core::config::Config;
 use flacon_core::config_file::split_list;
+use flacon_core::netenv::{self, NetEnv};
 use tracing_subscriber::EnvFilter;
 
 mod config_cmd;
@@ -131,6 +132,9 @@ fn init_tracing(verbose: u8) {
         .init();
 }
 
+/// Network environment detected at startup (for the `run` banner).
+static NET: std::sync::OnceLock<NetEnv> = std::sync::OnceLock::new();
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -164,6 +168,22 @@ async fn dispatch(cli: Cli) -> Result<()> {
     }
     let mut config = Config::load(&config_path, explicit)?;
 
+    // Coexisting with proxy software: detect TUN mode before any network activity
+    if matches!(
+        command,
+        Command::Run(_) | Command::Probe(_) | Command::Discover { .. }
+    ) {
+        let net = netenv::detect(&config.network);
+        tracing::debug!(lan = ?net.lan, tunneled = ?net.tunneled, bypass = ?net.bypass.as_ref().map(|i| &i.name), "network environment");
+        netenv::install(&net);
+        if let Some(msg) = run::describe_net(&net) {
+            tracing::info!("{msg}");
+        }
+        if let Command::Run(_) = command {
+            NET.set(net).ok();
+        }
+    }
+
     match command {
         Command::Run(args) => {
             args.platform.apply(&mut config);
@@ -173,7 +193,7 @@ async fn dispatch(cli: Cli) -> Result<()> {
             if let Some(listen) = args.listen {
                 config.listen = listen;
             }
-            run::run(config).await
+            run::run(config, NET.get().cloned()).await
         }
         Command::Probe(args) => {
             args.platform.apply(&mut config);

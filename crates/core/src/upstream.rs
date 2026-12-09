@@ -25,7 +25,9 @@ pub async fn connect(
 ) -> Result<Connected> {
     for &ip in preferred {
         let addr = SocketAddr::new(ip, port);
-        match tcp_connect(addr, timeout).await {
+        // Selected nodes bypass TUN (if detected); the system-DNS fallback below goes the normal
+        // way, since under TUN its answers are fake IPs only the proxy software can route
+        match tcp_connect(addr, timeout, true).await {
             Ok(stream) => {
                 return Ok(Connected {
                     stream,
@@ -48,7 +50,7 @@ pub async fn connect(
             .collect();
     let mut last_err = anyhow!("{host} resolved to no addresses");
     for addr in addrs {
-        match tcp_connect(addr, timeout).await {
+        match tcp_connect(addr, timeout, false).await {
             Ok(stream) => {
                 return Ok(Connected {
                     stream,
@@ -62,8 +64,15 @@ pub async fn connect(
     Err(last_err)
 }
 
-async fn tcp_connect(addr: SocketAddr, timeout: Duration) -> Result<TcpStream> {
-    let stream = tokio::time::timeout(timeout, TcpStream::connect(addr))
+async fn tcp_connect(addr: SocketAddr, timeout: Duration, bypass: bool) -> Result<TcpStream> {
+    let connect = async {
+        if bypass {
+            crate::netenv::connect(addr).await
+        } else {
+            TcpStream::connect(addr).await
+        }
+    };
+    let stream = tokio::time::timeout(timeout, connect)
         .await
         .map_err(|_| anyhow!("timed out connecting to {addr}"))?
         .with_context(|| format!("failed to connect to {addr}"))?;

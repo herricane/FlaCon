@@ -9,7 +9,6 @@ use anyhow::{Context, Result, anyhow, bail};
 use rustls::ClientConfig;
 use rustls::pki_types::ServerName;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio_rustls::TlsConnector;
@@ -147,7 +146,7 @@ pub async fn probe_once(
 async fn probe_inner(target: &Target, ip: IpAddr, verify: bool) -> Result<Sample> {
     let addr = SocketAddr::new(ip, target.port);
     let start = Instant::now();
-    let mut tcp = TcpStream::connect(addr)
+    let mut tcp = crate::netenv::connect(addr)
         .await
         .context("TCP connect failed")?;
     let connect = start.elapsed();

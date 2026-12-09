@@ -198,15 +198,18 @@ dependencies = [
  "anyhow",
  "dirs",
  "httparse",
+ "if-addrs",
  "rustls",
  "serde",
  "serde_json",
+ "socket2",
  "tokio",
  "tokio-rustls",
  "toml",
  "toml_edit",
  "tracing",
  "webpki-roots",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -237,6 +240,16 @@ name = "httparse"
 version = "1.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
+
+[[package]]
+name = "if-addrs"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66e27d2dfde140aa27f47efd755d684f7149e8144084b1ccca0c09870b1fca05"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "indexmap"

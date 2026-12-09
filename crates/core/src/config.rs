@@ -34,6 +34,27 @@ pub struct Config {
     pub domain_log: Option<PathBuf>,
     pub probe: ProbeConfig,
     pub discovery: DiscoveryConfig,
+    pub network: NetworkConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct NetworkConfig {
+    /// When proxy software's TUN / VPN mode is detected, connect to CDN nodes through the physical
+    /// LAN interface instead (see [`crate::netenv`]).
+    pub bypass_tun: bool,
+    /// Physical LAN interface name (e.g. en0, Wi-Fi); detected automatically if omitted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interface: Option<String>,
+}
+
+impl Default for NetworkConfig {
+    fn default() -> Self {
+        Self {
+            bypass_tun: true,
+            interface: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -70,6 +91,7 @@ impl Default for Config {
             domain_log: Some(PathBuf::from(DEFAULT_DOMAIN_LOG)),
             probe: ProbeConfig::default(),
             discovery: DiscoveryConfig::default(),
+            network: NetworkConfig::default(),
         }
     }
 }

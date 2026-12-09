@@ -12,7 +12,6 @@ use rustls::ClientConfig;
 use rustls::pki_types::ServerName;
 use serde::Deserialize;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 
 /// A DoH JSON resolver.
@@ -97,7 +96,7 @@ impl Client {
             path.push_str("&edns_client_subnet=");
             path.push_str(&encode(ecs));
         }
-        let tcp = TcpStream::connect(SocketAddr::new(resolver.ip, 443)).await?;
+        let tcp = crate::netenv::connect(SocketAddr::new(resolver.ip, 443)).await?;
         tcp.set_nodelay(true).ok();
         let mut tls = TlsConnector::from(self.tls.clone())
             .connect(ServerName::IpAddress(resolver.ip.into()), tcp)

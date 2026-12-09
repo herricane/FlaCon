@@ -43,11 +43,16 @@ pub async fn gather(group: &Group, seeds: &Seeds, dns_timeout: Duration) -> Cand
         Err(_) => tracing::warn!(host = %group.probe_host, "system DNS lookup timed out"),
     }
     if !out.rejected.is_empty() {
-        tracing::warn!(
-            host = %group.probe_host,
-            rejected = ?out.rejected,
-            "system DNS returned non-public addresses; proxy software (fake-IP / TUN) may be running, so probe results may be skewed"
-        );
+        if crate::netenv::bypass().is_some() {
+            // Expected under TUN: fake-IP answers; seeds and discovery provide the candidates
+            tracing::debug!(host = %group.probe_host, rejected = ?out.rejected, "ignoring non-public system DNS answers (proxy software fake-IP)");
+        } else {
+            tracing::warn!(
+                host = %group.probe_host,
+                rejected = ?out.rejected,
+                "system DNS returned non-public addresses; proxy software (fake-IP / TUN) may be running, so probe results may be skewed"
+            );
+        }
     }
 
     for &ip in seeds.for_group(&group.id) {

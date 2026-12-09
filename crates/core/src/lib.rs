@@ -12,6 +12,7 @@ pub mod engine;
 pub mod http1;
 pub mod matcher;
 pub mod net;
+pub mod netenv;
 pub mod prober;
 pub mod proxy;
 pub mod seeds;

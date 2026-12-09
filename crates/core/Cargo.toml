@@ -24,3 +24,8 @@ tracing.workspace = true
 httparse.workspace = true
 toml_edit.workspace = true
 dirs.workspace = true
+if-addrs.workspace = true
+socket2.workspace = true
+
+[target."cfg(windows)".dependencies]
+windows-sys.workspace = true

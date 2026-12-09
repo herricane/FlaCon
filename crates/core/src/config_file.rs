@@ -100,6 +100,16 @@ pub const KEYS: &[Key] = &[
         kind: Kind::Int,
         help: "Seconds between discovery runs (at least 600)",
     },
+    Key {
+        name: "network.bypass_tun",
+        kind: Kind::Bool,
+        help: "When proxy software's TUN mode is on, reach CDN nodes through the physical network interface (on / off)",
+    },
+    Key {
+        name: "network.interface",
+        kind: Kind::Str,
+        help: "Physical network interface to use, e.g. en0 or Wi-Fi (detected automatically by default)",
+    },
 ];
 
 /// Looks up a setting; fails with the list of available settings if unknown.
@@ -139,6 +149,17 @@ pub fn get(config: &Config, name: &str) -> Result<String> {
         }
         .to_owned(),
         "discovery.interval_secs" => config.discovery.interval_secs.to_string(),
+        "network.bypass_tun" => if config.network.bypass_tun {
+            "on"
+        } else {
+            "off"
+        }
+        .to_owned(),
+        "network.interface" => config
+            .network
+            .interface
+            .clone()
+            .unwrap_or_else(|| "(auto)".to_owned()),
         other => bail!("setting {other:?} cannot be read"),
     })
 }
