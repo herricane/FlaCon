@@ -43,6 +43,8 @@
   - The height tracks the expand/collapse animation frame by frame.
   - If there is no room below, the window first moves up. If the content still doesn't fit on screen, it scrolls.
   - The window starts hidden and is shown once it has its first size, so it doesn't jump on launch.
+- **Pinned platform bar:** the title row (macOS) and the platform selector never scroll. Content scrolls up under the selector through a frosted backdrop: blur plus a tint that fades out over the bar's last ~32px, so content blurs gradually instead of being cut off. The glass only fades in once the page has scrolled.
+- **Collapsibles** hold their collapsed height until removed (`fill-mode-forwards`). Otherwise WebKit draws one full-height frame at the end of the collapse, and the auto-height window would flash back to the expanded size.
 
 **Details and stats**
 - Node, latency and stats details are de-emphasised in a collapsed "Details" section.

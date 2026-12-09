@@ -80,7 +80,8 @@ export function ConsoleSetup({
             />
           </button>
         </CollapsibleTrigger>
-        <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
+        {/* fill-mode-forwards: hold height 0 until unmounted, or WebKit shows one full-height frame */}
+        <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=closed]:fill-mode-forwards data-[state=open]:animate-collapsible-down">
           <div className="mt-2.5 grid gap-2 border-t border-dashed pt-2.5">
             {steps.map((s) => (
               <p

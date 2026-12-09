@@ -30,6 +30,7 @@ export function App() {
   const [hint, setHint] = React.useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = React.useState(false)
   const [version, setVersion] = React.useState<string | null>(null)
+  const [scrolled, setScrolled] = React.useState(false)
   const hintTimer = React.useRef<number>(undefined)
   const rootRef = React.useRef<HTMLDivElement>(null)
   const mainRef = React.useRef<HTMLElement>(null)
@@ -145,25 +146,34 @@ export function App() {
         </header>
       )}
 
-      <main ref={mainRef} className={cn("relative z-10 flex-1 overflow-y-auto px-5 pb-5", !mac && "pt-4")}>
+      <main
+        ref={mainRef}
+        className="relative z-10 flex-1 overflow-y-auto px-5 pb-5"
+        onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
+      >
         {/* Measured to size the window (see fit-window.ts) */}
         <div ref={contentRef} className="flex flex-col">
-          <Segmented
-            id="platform"
-            aria-label="Platform"
-            value={settings?.platform ?? "switch"}
-            onChange={changePlatform}
-            disabled={locked}
-            onBlockedClick={blockedPlatformClick}
-            options={[
-              { value: "switch", label: t("platform.switch"), icon: <SwitchIcon /> },
-              { value: "ps", label: t("platform.ps"), icon: <PlayStationIcon /> },
-              { value: "all", label: t("platform.all"), icon: <AllPlatformsIcon /> },
-            ]}
-          />
-          <p className="mt-1.5 min-h-4 text-center text-[11.5px] text-faint" aria-live="polite">
-            {locked ? (hint ?? t("lockHint")) : ""}
-          </p>
+          {/* The platform bar stays put; the rest scrolls up under it through frosted glass */}
+          <div className={cn("sticky top-0 z-20 -mx-5 px-5", !mac && "pt-4")}>
+            <FrostedGlass visible={scrolled} />
+            <Segmented
+              id="platform"
+              aria-label="Platform"
+              className="relative"
+              value={settings?.platform ?? "switch"}
+              onChange={changePlatform}
+              disabled={locked}
+              onBlockedClick={blockedPlatformClick}
+              options={[
+                { value: "switch", label: t("platform.switch"), icon: <SwitchIcon /> },
+                { value: "ps", label: t("platform.ps"), icon: <PlayStationIcon /> },
+                { value: "all", label: t("platform.all"), icon: <AllPlatformsIcon /> },
+              ]}
+            />
+            <p className="relative mt-1.5 min-h-4 text-center text-[11.5px] text-faint" aria-live="polite">
+              {locked ? (hint ?? t("lockHint")) : ""}
+            </p>
+          </div>
 
           <div className="grid place-items-center pt-6 pb-4">
             <PowerRing state={ringState} mbps={mbps} onToggle={toggle} />
@@ -218,6 +228,27 @@ export function App() {
         />
       )}
     </div>
+  )
+}
+
+/**
+ * Backdrop behind the pinned platform bar: blurs and tints what scrolls underneath. It reaches a
+ * little below the bar and fades out there, so content blurs gradually instead of being cut off.
+ * Shown only once the page has scrolled, so the bar looks the same as before at rest.
+ */
+function FrostedGlass({ visible }: { visible: boolean }) {
+  return (
+    <div
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute inset-x-0 top-0 -bottom-8 backdrop-blur-md transition-opacity duration-200",
+        visible ? "opacity-100" : "opacity-0",
+      )}
+      style={{
+        background: "linear-gradient(to bottom, color-mix(in oklab, var(--background) 82%, transparent) 55%, transparent)",
+        maskImage: "linear-gradient(to bottom, #000 50%, transparent)",
+      }}
+    />
   )
 }
 
