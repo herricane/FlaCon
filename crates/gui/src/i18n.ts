@@ -78,6 +78,14 @@ const en = {
     launch: "Open at login",
     locked: "Stop acceleration to change the port or the proxy-software setting",
   },
+  update: {
+    available: "New version {{version}}",
+    confirm: "Updating stops acceleration. Click again",
+    downloading: "Downloading…",
+    progress: "Downloading {{pct}}%",
+    failed: "Update failed. Try again",
+    openSite: "Download it from flacon.top",
+  },
   errors: {
     port_in_use: "Port {{port}} is used by another program. Pick another proxy port in Settings.",
     listen_failed: "Couldn't listen on port {{port}}. Pick another proxy port in Settings.",
@@ -156,6 +164,14 @@ const zhHans: Strings = {
     bypassHint: "建议开启",
     launch: "开机自动启动",
     locked: "停止加速后才能修改端口和绕开代理软件的设置",
+  },
+  update: {
+    available: "新版本 {{version}}",
+    confirm: "更新会停止加速，再点一次",
+    downloading: "正在下载…",
+    progress: "正在下载 {{pct}}%",
+    failed: "更新失败，点击重试",
+    openSite: "前往 flacon.top 下载",
   },
   errors: {
     port_in_use: "端口 {{port}} 被其它程序占用，请在设置里换一个代理端口。",

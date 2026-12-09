@@ -1,0 +1,5 @@
+# Cloudflare Pages headers. The desktop app on Linux reads the update manifest from its webview,
+# which is a cross-origin request; it must never be cached stale.
+/update/*
+  Access-Control-Allow-Origin: *
+  Cache-Control: no-cache

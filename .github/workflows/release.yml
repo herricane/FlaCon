@@ -87,13 +87,16 @@ jobs:
   gui:
     # Desktop app installers: macOS universal .dmg, Windows .exe (NSIS), Ubuntu/Debian .deb.
     # (No .msi: WiX needs a purely numeric version, and pre-release tags have "-alpha.N".)
+    # Also the in-app updater's packages, signed with TAURI_SIGNING_PRIVATE_KEY: the macOS
+    # .app.tar.gz and the Windows installer, each with a .sig. The website publishes them along with
+    # update/latest.json. (The .deb can't update itself; on Linux the app only points to the website.)
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: macos-latest
             name: macos-universal
-            args: --target universal-apple-darwin --bundles dmg
+            args: --target universal-apple-darwin --bundles app,dmg
             out: target/universal-apple-darwin/release/bundle/dmg/*.dmg
             ext: dmg
           - os: windows-latest
@@ -139,22 +142,33 @@ jobs:
       - name: Build
         working-directory: crates/gui
         shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         run: |
           pnpm install --frozen-lockfile
           pnpm tauri build ${{ matrix.args }}
 
-      - name: Rename
-        id: package
+      - name: Collect the files
         shell: bash
         run: |
-          file="FlaCon-${GITHUB_REF_NAME}-${{ matrix.name }}.${{ matrix.ext }}"
+          mkdir out
+          file="out/FlaCon-${GITHUB_REF_NAME}-${{ matrix.name }}.${{ matrix.ext }}"
           cp ${{ matrix.out }} "$file"
-          echo "file=$file" >> "$GITHUB_OUTPUT"
+          case "${{ runner.os }}" in
+            macOS)
+              bundle=target/universal-apple-darwin/release/bundle/macos/FlaCon.app.tar.gz
+              cp "$bundle" "out/FlaCon-${GITHUB_REF_NAME}-macos-universal.app.tar.gz"
+              cp "$bundle.sig" "out/FlaCon-${GITHUB_REF_NAME}-macos-universal.app.tar.gz.sig" ;;
+            Windows)
+              cp ${{ matrix.out }}.sig "$file.sig" ;;
+          esac
+          ls -l out
 
       - uses: actions/upload-artifact@v4
         with:
           name: gui-${{ matrix.name }}
-          path: ${{ steps.package.outputs.file }}
+          path: out/*
 
   publish:
     needs: [build, gui]
@@ -178,6 +192,6 @@ jobs:
           case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" * $prerelease \
             --title "FlaCon $GITHUB_REF_NAME" \
-            --notes "**Desktop app**: \`FlaCon-*.dmg\` (macOS), \`FlaCon-*-setup.exe\` (Windows), \`FlaCon-*.deb\` (Ubuntu / Debian).
+            --notes "**Desktop app**: \`FlaCon-*.dmg\` (macOS), \`FlaCon-*-setup.exe\` (Windows), \`FlaCon-*.deb\` (Ubuntu / Debian). The \`.app.tar.gz\` and \`.sig\` files are for the in-app updater.
           **Command line**: \`flacon-*\` archives; extract and run \`flacon\`.
           See the [README](https://github.com/${GITHUB_REPOSITORY}#readme) for setup."

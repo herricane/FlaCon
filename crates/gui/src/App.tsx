@@ -8,6 +8,7 @@ import { AllPlatformsIcon, PlayStationIcon, SwitchIcon } from "@/components/plat
 import { PowerRing, type RingState } from "@/components/power-ring"
 import { Segmented } from "@/components/segmented"
 import { SettingsSheet } from "@/components/settings-sheet"
+import { UpdateButton } from "@/components/update-button"
 import { Button } from "@/components/ui/button"
 import { api, isCmdError, type Platform, type Settings, type Status } from "@/lib/api"
 import { toMBps } from "@/lib/format"
@@ -195,7 +196,17 @@ export function App() {
 
       {/* Settings live in a footer on every platform: the top stays free for the title bar */}
       <footer className="relative z-10 flex h-11 shrink-0 items-center justify-between border-t border-border/70 pr-2 pl-5">
-        <span className="font-mono text-[11px] text-faint">{version && `v${version}`}</span>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="font-mono text-[11px] text-faint">{version && `v${version}`}</span>
+          <UpdateButton
+            current={version}
+            running={running}
+            stop={async () => {
+              setStatus((s) => s && { ...s, running: false, snapshot: null, tunDetected: false, bypassInterface: null })
+              await api.stop()
+            }}
+          />
+        </div>
         <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={() => setSettingsOpen(true)}>
           <Settings2Icon />
           {t("settings.title")}

@@ -1,7 +1,8 @@
 name: Website
 
 # Deploys website/ to Cloudflare Pages (https://flacon.top), with the latest release's desktop
-# installers copied into /dl/ so visitors in mainland China don't need to reach GitHub.
+# installers copied into /dl/ so visitors in mainland China don't need to reach GitHub, and the
+# in-app updater's manifest at /update/latest.json.
 # Runs when the site changes, after each published release, or by hand.
 on:
   push:
@@ -51,6 +52,27 @@ jobs:
           with open("site/release.js", "w") as f:
               f.write("window.FLACON_RELEASE = " + json.dumps(release, indent=2) + "\n")
           print(open("site/release.js").read())
+
+          # In-app updater manifest (update/latest.json), when the release has signed packages
+          mac = f"FlaCon-{tag}-macos-universal.app.tar.gz"
+          win = f"FlaCon-{tag}-windows-x86_64-setup.exe"
+          if not all(os.path.exists(f"site/dl/{n}.sig") for n in (mac, win)):
+              print("::warning::No updater signatures in this release; not publishing update/latest.json")
+              raise SystemExit
+          def entry(name):
+              return {"signature": open(f"site/dl/{name}.sig").read().strip(), "url": f"https://flacon.top/dl/{name}"}
+          from datetime import datetime, timezone
+          manifest = {
+              "version": tag.removeprefix("v"),
+              "notes": f"https://github.com/herricane/FlaCon/releases/tag/{tag}",
+              "pub_date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              # One universal build serves both Mac architectures
+              "platforms": {"darwin-aarch64": entry(mac), "darwin-x86_64": entry(mac), "windows-x86_64": entry(win)},
+          }
+          os.makedirs("site/update", exist_ok=True)
+          with open("site/update/latest.json", "w") as f:
+              json.dump(manifest, f, indent=2)
+          print(open("site/update/latest.json").read())
           EOF
 
       - name: Deploy to Cloudflare Pages

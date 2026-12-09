@@ -120,7 +120,7 @@ data/         platforms.toml（域名池）、seeds.json（种子 IP）
 | 2 | ECS 发现、吞吐测试、定时调度、滞回、故障切换、降级 | `discover` 列出多地区节点；模拟故障能自动切换 | ✅ |
 | 3 | PS 域名池（平台 ID `ps`）、明文 HTTP keep-alive、HTTP 组按建连测速；SOCKS5 上游挪到“与代理软件共存”高阶功能 | PS 真机实测 | 功能完成，真机待测 |
 | 4 | Tauri 桌面 GUI | Win/Mac 启停、实时状态 | macOS 已实测；Windows / Ubuntu 待测 |
-| 4.5 | 官网、自动更新、种子自动更新、菜单栏 / 托盘 | 见下面各节 | 官网 ✅，其余进行中 |
+| 4.5 | 官网、自动更新、种子自动更新、菜单栏 / 托盘 | 见下面各节 | 官网 ✅、种子自动更新 ✅、自动更新已实现待发版验证，托盘待做 |
 | 5 | uniffi + Android Compose（前台服务） | 真机联调 | 未开始 |
 | 6 | 远程配置 + 镜像、合规声明、安装包 | 正式版 GitHub Release | 未开始（不做签名公证，见「决定」） |
 
@@ -138,15 +138,16 @@ data/         platforms.toml（域名池）、seeds.json（种子 IP）
 - 部署：`.github/workflows/website.yml` 在网站改动、每次发版后（或手动）运行，把最新版本的桌面安装包复制到 `/dl/` 并生成 `release.js`（版本、文件名、大小）。安装包都小于 Pages 单文件 25 MiB 的上限，所以不用 R2，下载也不依赖 GitHub。密钥：`CLOUDFLARE_API_TOKEN`（只需 Cloudflare Pages: Edit）、`CLOUDFLARE_ACCOUNT_ID`。
 - 访问统计：用 Cloudflare Web Analytics（不用 cookie，免费），在 Pages 项目里开启。只统计官网访问，与 App「不上报数据」无关。
 
-## 自动更新（进行中）
+## 自动更新（已实现，待发版验证）
 用 Tauri updater 插件。版本清单 `latest.json` 和更新包都放在 flacon.top，国内可直接访问。
 - **签名**：updater 用自己的密钥对（minisign）校验更新包，不需要苹果 / 微软证书。私钥存为 GitHub 密钥 `TAURI_SIGNING_PRIVATE_KEY`，并在本地备份；私钥丢失后，已安装的版本就再也收不到更新。
 - **产物**：发版时同时生成 macOS 的 `.app.tar.gz` 和 Windows 的 `-setup.exe`，以及各自的 `.sig`。官网工作流据此生成 `/update/latest.json`。macOS universal 包同时填 `darwin-aarch64` 和 `darwin-x86_64`。
 - **Linux**：updater 只支持 AppImage，不支持 `.deb`，所以 Ubuntu 上只提示有新版本，并打开官网下载。
-- **交互**：启动时检查一次，之后每 6 小时检查一次，失败时静默。有新版本时，底栏版本号旁出现「新版本 vX · 更新」。点击后下载、安装并重启。正在加速时先提示「更新会停止加速，主机会暂时断网」。
+- **交互**：启动时检查一次，之后每 6 小时检查一次，失败时静默。有新版本时，底栏版本号旁出现「新版本 vX」。点击后下载（显示进度）、安装并重启。正在加速时第一次点击只提示「更新会停止加速，再点一次」，确认后先停止加速再下载。Linux 上点击则打开官网。
+- **本地打包**：打安装包需要设置 `TAURI_SIGNING_PRIVATE_KEY`（见 `crates/gui/README.md`）；没有私钥时可以关掉 updater 产物再打包。
 - 第一个带自动更新的版本（alpha.6）发布后，要等到下一个版本发布，才能端到端验证升级。
 
-## 种子自动更新（进行中）
+## 种子自动更新（已上线，2026-12-09）
 - **种子是什么**：`data/seeds.json` 是各加速组**已知 CDN 节点 IP** 的列表，编译进程序，作为候选节点的来源之一。另外两个来源是系统 DNS，以及每次启动时实时运行的多地区节点发现（DoH + ECS）。
 - **和加速域名列表的区别**：加速域名列表是 `data/platforms.toml`，决定**哪些域名**要加速、怎么分组。种子决定的是这些域名**有哪些节点 IP** 可以测。两者不是一回事。在线更新域名列表属于阶段 6 的「远程配置」。
 - **做法**：GitHub Actions 每周运行一次 `flacon discover all --write-seeds data/seeds.json`。如果每组都找到了节点、数量也没有骤降，就提交到 main。下一个发布的版本会带上更新后的种子。

@@ -25,7 +25,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost https://flacon.top; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
       "devCsp": null
     }
   },
@@ -54,6 +54,18 @@
           "SimpChinese"
         ],
         "displayLanguageSelector": false
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDYwNjk1QjlCRjQ1MzIzMkMKUldRc0kxUDBtMXRwWUNXN0pVVmN6eHp3MU5YY05XV2NQS1A4TUZJanZQNmZEUk5MSWRtdko1SGUK",
+      "endpoints": [
+        "https://flacon.top/update/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }
