@@ -11,6 +11,11 @@ import { SettingsSheet } from "@/components/settings-sheet"
 import { Button } from "@/components/ui/button"
 import { api, isCmdError, type Platform, type Settings, type Status } from "@/lib/api"
 import { toMBps } from "@/lib/format"
+import { useFitWindowHeight } from "@/lib/fit-window"
+import { platform } from "@/lib/platform"
+import { cn } from "@/lib/utils"
+
+const mac = platform === "mac"
 
 /** How often the UI refreshes while accelerating. */
 const POLL_MS = 500
@@ -24,7 +29,12 @@ export function App() {
   const [error, setError] = React.useState<string | null>(null)
   const [hint, setHint] = React.useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = React.useState(false)
+  const [version, setVersion] = React.useState<string | null>(null)
   const hintTimer = React.useRef<number>(undefined)
+  const rootRef = React.useRef<HTMLDivElement>(null)
+  const mainRef = React.useRef<HTMLElement>(null)
+  const contentRef = React.useRef<HTMLDivElement>(null)
+  useFitWindowHeight(rootRef, mainRef, contentRef)
 
   const running = status?.running ?? false
   const locked = running || starting
@@ -33,6 +43,7 @@ export function App() {
     void api.settings().then(setSettings).catch(showError)
     void api.status().then(setStatus).catch(showError)
     void api.consoleHost().then(setIdleHost).catch(() => {})
+    void api.version().then(setVersion).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -111,7 +122,7 @@ export function App() {
   const port = running ? (status?.port ?? settings?.port ?? 8080) : (settings?.port ?? 8080)
 
   return (
-    <div className="relative flex h-svh flex-col overflow-hidden">
+    <div ref={rootRef} className="relative flex h-svh flex-col overflow-hidden">
       {/* Faint grid behind the ring */}
       <div
         aria-hidden
@@ -124,52 +135,62 @@ export function App() {
         }}
       />
 
-      <header data-tauri-drag-region className="relative z-10 flex h-12 shrink-0 items-center justify-end px-3">
-        <span
-          data-tauri-drag-region
-          className="absolute left-1/2 -translate-x-1/2 text-[13px] font-semibold tracking-wide text-foreground"
-        >
-          FlaCon
-        </span>
-        <Button variant="ghost" size="icon-sm" aria-label={t("settings.open")} onClick={() => setSettingsOpen(true)}>
-          <Settings2Icon />
-        </Button>
-      </header>
+      {/* macOS only: the title bar overlays this row (traffic lights on the left), so it shows the
+          name and drags the window. Windows/Linux keep their native title bar, which does both. */}
+      {mac && (
+        <header data-tauri-drag-region className="relative z-10 grid h-12 shrink-0 place-items-center">
+          <span data-tauri-drag-region className="text-[13px] font-semibold tracking-wide text-foreground">
+            FlaCon
+          </span>
+        </header>
+      )}
 
-      <main className="relative z-10 flex flex-1 flex-col overflow-y-auto px-5 pb-5">
-        <Segmented
-          id="platform"
-          aria-label="Platform"
-          value={settings?.platform ?? "switch"}
-          onChange={changePlatform}
-          disabled={locked}
-          onBlockedClick={blockedPlatformClick}
-          options={[
-            { value: "switch", label: t("platform.switch"), icon: <SwitchIcon /> },
-            { value: "ps", label: t("platform.ps"), icon: <PlayStationIcon /> },
-            { value: "all", label: t("platform.all"), icon: <AllPlatformsIcon /> },
-          ]}
-        />
-        <p className="mt-1.5 min-h-4 text-center text-[11.5px] text-faint" aria-live="polite">
-          {locked ? (hint ?? t("lockHint")) : ""}
-        </p>
-
-        <div className="grid place-items-center pt-6 pb-4">
-          <PowerRing state={ringState} mbps={mbps} onToggle={toggle} />
-        </div>
-        <p className="min-h-5 text-center text-[12.5px] text-muted-foreground" aria-live="polite">
-          {error ? <span className="text-destructive">{error}</span> : statusLine}
-        </p>
-
-        <div className="mt-4">
-          <ConsoleSetup host={host} port={port} platform={settings?.platform ?? "switch"} />
-          <Details
-            snapshot={snapshot}
-            tunDetected={status?.tunDetected ?? false}
-            bypassInterface={status?.bypassInterface ?? null}
+      <main ref={mainRef} className={cn("relative z-10 flex-1 overflow-y-auto px-5 pb-5", !mac && "pt-4")}>
+        {/* Measured to size the window (see fit-window.ts) */}
+        <div ref={contentRef} className="flex flex-col">
+          <Segmented
+            id="platform"
+            aria-label="Platform"
+            value={settings?.platform ?? "switch"}
+            onChange={changePlatform}
+            disabled={locked}
+            onBlockedClick={blockedPlatformClick}
+            options={[
+              { value: "switch", label: t("platform.switch"), icon: <SwitchIcon /> },
+              { value: "ps", label: t("platform.ps"), icon: <PlayStationIcon /> },
+              { value: "all", label: t("platform.all"), icon: <AllPlatformsIcon /> },
+            ]}
           />
+          <p className="mt-1.5 min-h-4 text-center text-[11.5px] text-faint" aria-live="polite">
+            {locked ? (hint ?? t("lockHint")) : ""}
+          </p>
+
+          <div className="grid place-items-center pt-6 pb-4">
+            <PowerRing state={ringState} mbps={mbps} onToggle={toggle} />
+          </div>
+          <p className="min-h-5 text-center text-[12.5px] text-muted-foreground" aria-live="polite">
+            {error ? <span className="text-destructive">{error}</span> : statusLine}
+          </p>
+
+          <div className="mt-4">
+            <ConsoleSetup host={host} port={port} platform={settings?.platform ?? "switch"} />
+            <Details
+              snapshot={snapshot}
+              tunDetected={status?.tunDetected ?? false}
+              bypassInterface={status?.bypassInterface ?? null}
+            />
+          </div>
         </div>
       </main>
+
+      {/* Settings live in a footer on every platform: the top stays free for the title bar */}
+      <footer className="relative z-10 flex h-11 shrink-0 items-center justify-between border-t border-border/70 pr-2 pl-5">
+        <span className="font-mono text-[11px] text-faint">{version && `v${version}`}</span>
+        <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={() => setSettingsOpen(true)}>
+          <Settings2Icon />
+          {t("settings.title")}
+        </Button>
+      </footer>
 
       {settings && (
         <SettingsSheet

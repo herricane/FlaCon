@@ -43,6 +43,7 @@ export function Segmented<T extends string>({
       aria-label={ariaLabel}
       onClickCapture={disabled ? onBlockedClick : undefined}
       className={cn(
+        // Inner radius = outer radius − (1px border + 3px padding), so the corners stay concentric
         "grid w-full gap-[3px] rounded-xl border bg-muted p-[3px]",
         className,
       )}
@@ -57,14 +58,14 @@ export function Segmented<T extends string>({
             disabled={disabled}
             className={cn(
               // The thumb shows the selection, so the item itself stays transparent
-              "relative h-8 w-full rounded-[9px]! border-0 bg-transparent! px-1 text-[13px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground disabled:opacity-100 data-[state=on]:text-foreground",
+              "relative h-8 w-full rounded-[calc(var(--radius-xl)-4px)]! border-0 bg-transparent! px-1 text-[13px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground disabled:opacity-100 data-[state=on]:text-foreground",
               disabled && !active && "opacity-45!",
             )}
           >
             {active && (
               <motion.span
                 layoutId={`${id}-thumb`}
-                className="absolute inset-0 rounded-[9px] bg-card shadow-[0_1px_2px_rgb(0_0_0/0.08),0_0_0_1px_var(--border)]"
+                className="absolute inset-0 rounded-[calc(var(--radius-xl)-4px)] bg-card shadow-[0_1px_2px_rgb(0_0_0/0.08),0_0_0_1px_var(--border)]"
                 transition={{ type: "spring", stiffness: 520, damping: 40, mass: 0.9 }}
               />
             )}

@@ -1,6 +1,7 @@
 // Calls into the Rust side (src-tauri/src/lib.rs). Outside Tauri (plain browser, Playwright
 // checks) a simulated backend stands in, so the UI can be developed and tested without the app.
 
+import { getVersion } from "@tauri-apps/api/app"
 import { invoke } from "@tauri-apps/api/core"
 
 export type Platform = "switch" | "ps" | "all"
@@ -54,6 +55,8 @@ export interface Api {
   setPort(port: number): Promise<void>
   setBypassTun(on: boolean): Promise<void>
   consoleHost(): Promise<string | null>
+  /** The app version (from Cargo.toml). */
+  version(): Promise<string>
   status(): Promise<Status>
   start(): Promise<Status>
   stop(): Promise<void>
@@ -65,6 +68,7 @@ const tauriApi: Api = {
   setPort: (port) => invoke("set_port", { port }),
   setBypassTun: (on) => invoke("set_bypass_tun", { on }),
   consoleHost: () => invoke("console_host"),
+  version: () => getVersion(),
   status: () => invoke("status"),
   start: () => invoke("start"),
   stop: () => invoke("stop"),
@@ -133,6 +137,7 @@ function mockApi(): Api {
     setPort: async (p) => (guard(), void (settings.port = p)),
     setBypassTun: async (on) => (guard(), void (settings.bypassTun = on)),
     consoleHost: async () => "192.168.1.23",
+    version: async () => "0.0.0-dev",
     status: async () => status(),
     start: async () => {
       if (!startedAt) {

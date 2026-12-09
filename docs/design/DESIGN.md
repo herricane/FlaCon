@@ -31,6 +31,18 @@
   - Each tab shows **icon + label**.
   - The thumb **slides** between options.
   - It is locked, with a hint, while acceleration runs or nodes are being found.
+  - The selected thumb's corner radius is the frame's radius minus the gap (1px border + 3px padding), so the corners are concentric.
+
+**Window and layout**
+- **Title bar:**
+  - macOS uses an overlay title bar: a slim top row shows the centered name and drags the window, with the traffic lights on its left.
+  - Windows and Linux keep the native title bar (name, drag, minimize / maximize / close, Snap Layouts). The app has no top row of its own there, so content starts with the platform selector.
+- **Footer (all platforms):** the version on the left (faint, monospace) and a "⚙ Settings" button on the right. A settings button in the top-right would crowd the native window buttons on Windows; Windows apps usually keep settings at the bottom.
+- **Auto height:**
+  - The window is fixed-width (420) and not user-resizable. Its height follows the content: compact by default, taller while "Details" or the setup steps are open.
+  - The height tracks the expand/collapse animation frame by frame.
+  - If there is no room below, the window first moves up. If the content still doesn't fit on screen, it scrolls.
+  - The window starts hidden and is shown once it has its first size, so it doesn't jump on launch.
 
 **Details and stats**
 - Node, latency and stats details are de-emphasised in a collapsed "Details" section.

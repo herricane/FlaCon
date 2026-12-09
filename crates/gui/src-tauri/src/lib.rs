@@ -220,6 +220,18 @@ pub fn run() {
                 config_path: Config::default_path(),
                 session: Mutex::new(None),
             });
+            // The window starts hidden; the frontend shows it once it has sized it to the content
+            // (fit-window.ts). Should that never happen, show it anyway.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                if let Some(window) = handle.get_webview_window("main")
+                    && !window.is_visible().unwrap_or(true)
+                {
+                    tracing::warn!("the frontend did not show the window; showing it");
+                    let _ = window.show();
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
