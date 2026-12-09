@@ -1,0 +1,101 @@
+# FlaCon desktop GUI — design plan (v4)
+
+**Reference mockup:** a local HTML draft (`docs/design/gui-mockup-v4.html`, git-ignored, not published). It is the v1 mockup plus the user's revisions.
+
+**History:**
+- v2, a skeuomorphic instrument look, was rejected: too instrument-like, not futuristic.
+- v3, a fully flat native look, was rejected: too flat, with no depth.
+- Both remain in git history.
+
+## Brief
+
+**Subject:** a local accelerator for console game downloads (Nintendo Switch, PlayStation 4/5).
+
+**Audience:** non-technical console players waiting on a large download.
+
+**Primary job:**
+1. Turn acceleration on with one click.
+2. See that it's working.
+3. Copy the proxy address into the console once.
+
+## Requirements (user-confirmed)
+
+**Theme and language**
+- Themes: light, dark and system; system by default.
+- Languages: English and Simplified Chinese only. The default follows the system: any `zh-*` → Simplified Chinese, everything else → English.
+
+**Main screen**
+- A big central ring button with the live speed inside, in **MB/s only** (no Mbps).
+- When on, the ring shows a status chip and a "Click to stop" hint.
+- **Platform selector:** Switch / PlayStation / Both.
+  - Each tab shows **icon + label**.
+  - The thumb **slides** between options.
+  - It is locked, with a hint, while acceleration runs or nodes are being found.
+
+**Details and stats**
+- Node, latency and stats details are de-emphasised in a collapsed "Details" section.
+- Stats (downloaded, peak, connections) reset on stop and on platform change.
+
+**Visual style**
+- Keep v1's look: soft depth (subtle shadows, a glowing ring when on), rounded surfaces, the console-setup card with a bold address and port, and the details layout.
+- The app name is plain text in the primary text color, with **no gradient**.
+- The proxy-software (TUN) notice is plain, faint text with no box and no icon.
+
+## Tokens
+
+The tokens are the ones in `gui-mockup-v4.html` (`:root`, plus dark under `prefers-color-scheme` and `[data-theme]`):
+
+- **Surfaces:** `--window`, `--surface`, `--surface-2`.
+- **Text:** `--text`, `--text-2`, `--text-3`.
+- **Accent:** `--accent` (light `#0891b2`, dark `#22d3ee`) and `--accent-2` (used only by the ring arc).
+- **Status:** `--ok`.
+
+They map onto shadcn semantic CSS variables in the app.
+
+## Icons
+
+| Tab | Icon | Source and license |
+|---|---|---|
+| Switch | `device-nintendo` (console outline with two Joy-Con) | Tabler Icons, MIT |
+| PlayStation | PlayStation logo | Simple Icons, CC0 |
+| Both | 2×2 grid | Lucide `layout-grid`, ISC |
+
+Other icons come from Lucide.
+
+**Trademark note:**
+- Simple Icons no longer ships the Nintendo Switch logo, so the Switch tab uses Tabler's console-shape icon rather than Nintendo's logo.
+- The PlayStation logo is a Sony trademark. It is used only to identify the console the feature works with (nominative use), with no implied endorsement. If that ever becomes a problem, swap it for a generic glyph.
+
+## Stats block
+
+**Chosen: style B.** Downloaded, peak and connections sit in one shared inset strip (`--surface-2`, radius 10) with hairline dividers between them. There are no separate boxes.
+
+## Locked while accelerating
+
+Some settings take effect only when acceleration starts, so they are locked from "Finding nodes" until acceleration stops:
+
+| Setting | Why it locks |
+|---|---|
+| Platform selector | The engine probes only the selected platforms. |
+| Proxy port | It is the listening socket, and the console is configured with it. |
+| Go around proxy software (TUN bypass) | Network detection and interface binding happen at start. |
+
+- **How it looks:**
+  - Locked controls are disabled and dimmed.
+  - The settings sheet shows a faint line: "Stop acceleration to change the port or the proxy-software setting".
+- **Unaffected:** theme, language and open-at-login can change at any time.
+- **Engine note:** `netenv::install` currently uses a `OnceLock`, so the bypass decision can be set only once per process. The GUI needs it to be re-installable on each start.
+
+## Components (shadcn/ui unless noted)
+
+| Element | Component |
+|---|---|
+| Platform / theme selector | `ToggleGroup` + Motion `layoutId` sliding thumb |
+| Settings | `Sheet` with `FieldGroup` / `Field` |
+| Language | `Select` (chevron inset ~16px from the right edge) |
+| Toggles | `Switch` |
+| Port | `Input` |
+| Details | `Collapsible` |
+| Copy confirmation | inline label swap / `sonner` |
+| Speed digits | `@number-flow/react` |
+| Ring + power button | **custom** SVG |

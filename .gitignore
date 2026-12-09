@@ -7,3 +7,9 @@
 # Local config and logs
 /flacon.toml
 *.log
+
+# Local Python tooling (Playwright for UI checks)
+/.venv
+
+# Local HTML design mockups (drafts, not published)
+/docs/design/*.html
