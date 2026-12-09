@@ -1,0 +1,238 @@
+//! 代理端到端测试：本机假上游 + 真实代理。
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use flacon_core::config::Config;
+use flacon_core::engine::Engine;
+use flacon_core::proxy;
+use flacon_core::selector::Selection;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+
+/// 启动一个上游：把收到的头一段数据原样加上前缀 "ECHO:" 回写，然后继续回显。
+async fn echo_upstream() -> SocketAddr {
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = l.accept().await {
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 8192];
+                let mut first = true;
+                loop {
+                    let n = match s.read(&mut buf).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => n,
+                    };
+                    if first {
+                        s.write_all(b"ECHO:").await.unwrap();
+                        first = false;
+                    }
+                    s.write_all(&buf[..n]).await.unwrap();
+                }
+            });
+        }
+    });
+    addr
+}
+
+struct Setup {
+    engine: Arc<Engine>,
+    proxy: SocketAddr,
+    _dir: TempDir,
+}
+
+struct TempDir(std::path::PathBuf);
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+async fn setup(name: &str) -> Setup {
+    let dir = std::env::temp_dir().join(format!("flacon-proxy-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("platforms.toml"),
+        "[[platforms]]\nid = \"t\"\nname = \"T\"\n[[platforms.groups]]\nid = \"g\"\ndomains = [\"accel.invalid\", \"*.wild.invalid\"]\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("flacon.toml"),
+        "listen = \"127.0.0.1:0\"\nplatforms = [\"t\"]\ncatalog = \"platforms.toml\"\ndomain_log = \"domains.log\"\n",
+    )
+    .unwrap();
+    let config = Config::load(Some(&dir.join("flacon.toml"))).unwrap();
+    let engine = Engine::new(config).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy = listener.local_addr().unwrap();
+    tokio::spawn(proxy::serve(engine.clone(), listener));
+    Setup {
+        engine,
+        proxy,
+        _dir: TempDir(dir),
+    }
+}
+
+async fn read_until(s: &mut TcpStream, needle: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut buf = [0u8; 4096];
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !out.windows(needle.len()).any(|w| w == needle) {
+            let n = s.read(&mut buf).await.unwrap();
+            assert!(
+                n > 0,
+                "连接提前关闭，已收到：{:?}",
+                String::from_utf8_lossy(&out)
+            );
+            out.extend_from_slice(&buf[..n]);
+        }
+    })
+    .await
+    .expect("等待响应超时");
+    out
+}
+
+async fn read_to_end(s: &mut TcpStream) -> String {
+    let mut out = Vec::new();
+    tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut out))
+        .await
+        .unwrap()
+        .unwrap();
+    String::from_utf8(out).unwrap()
+}
+
+#[tokio::test]
+async fn connect_tunnel_uses_selected_ip() {
+    let up = echo_upstream().await;
+    let s = setup("accel").await;
+    s.engine.set_selection(
+        "g",
+        Selection {
+            primary: up.ip(),
+            backups: vec![],
+            score: 1.0,
+        },
+    );
+
+    let mut c = TcpStream::connect(s.proxy).await.unwrap();
+    // 请求头之后紧跟隧道数据（客户端可能这样做），也要正确转发
+    let req = format!(
+        "CONNECT x.wild.invalid:{} HTTP/1.1\r\nHost: x.wild.invalid\r\n\r\nhello",
+        up.port()
+    );
+    c.write_all(req.as_bytes()).await.unwrap();
+    let got = read_until(&mut c, b"ECHO:hello").await;
+    assert!(got.starts_with(b"HTTP/1.1 200 "));
+    c.write_all(b" world").await.unwrap();
+    read_until(&mut c, b" world").await;
+    drop(c);
+
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let st = s.engine.status();
+    assert_eq!(st.counters.connections_accelerated, 1);
+    assert_eq!(st.counters.connections_fallback, 0);
+    assert_eq!(st.domains[0].domain, "x.wild.invalid");
+    assert_eq!(st.domains[0].group.as_deref(), Some("g"));
+    assert_eq!(st.domains[0].bytes_up, 11);
+
+    let log = std::fs::read_to_string(s.engine.domain_log().unwrap().path()).unwrap();
+    assert!(log.contains("\tx.wild.invalid\tg\n"), "{log}");
+}
+
+#[tokio::test]
+async fn unmatched_domain_goes_direct() {
+    let up = echo_upstream().await;
+    let s = setup("direct").await;
+    let mut c = TcpStream::connect(s.proxy).await.unwrap();
+    c.write_all(format!("CONNECT localhost:{} HTTP/1.1\r\n\r\n", up.port()).as_bytes())
+        .await
+        .unwrap();
+    read_until(&mut c, b"\r\n\r\n").await;
+    c.write_all(b"ping").await.unwrap();
+    read_until(&mut c, b"ECHO:ping").await;
+    let st = s.engine.status();
+    assert_eq!(st.counters.connections_accelerated, 0);
+    assert_eq!(st.counters.connections_fallback, 0);
+}
+
+#[tokio::test]
+async fn unreachable_accelerated_domain_returns_502() {
+    let s = setup("502").await;
+    // 没有选点结果，回退系统解析；.invalid 永远解析不到
+    let mut c = TcpStream::connect(s.proxy).await.unwrap();
+    c.write_all(b"CONNECT accel.invalid:443 HTTP/1.1\r\n\r\n")
+        .await
+        .unwrap();
+    let resp = read_to_end(&mut c).await;
+    assert!(resp.starts_with("HTTP/1.1 502 "), "{resp}");
+    assert_eq!(s.engine.status().counters.connections_failed, 1);
+}
+
+#[tokio::test]
+async fn plain_http_is_rewritten_and_forwarded() {
+    let up = echo_upstream().await;
+    let s = setup("http").await;
+    s.engine.set_selection(
+        "g",
+        Selection {
+            primary: up.ip(),
+            backups: vec![],
+            score: 1.0,
+        },
+    );
+    let mut c = TcpStream::connect(s.proxy).await.unwrap();
+    let req = format!(
+        "GET http://accel.invalid:{}/file?x=1 HTTP/1.1\r\nHost: accel.invalid:{}\r\nProxy-Connection: keep-alive\r\nRange: bytes=0-9\r\n\r\n",
+        up.port(),
+        up.port()
+    );
+    c.write_all(req.as_bytes()).await.unwrap();
+    let got = String::from_utf8(read_until(&mut c, b"Connection: close\r\n\r\n").await).unwrap();
+    assert_eq!(
+        got,
+        format!(
+            "ECHO:GET /file?x=1 HTTP/1.1\r\nHost: accel.invalid:{}\r\nRange: bytes=0-9\r\nConnection: close\r\n\r\n",
+            up.port()
+        )
+    );
+    assert_eq!(s.engine.status().counters.connections_accelerated, 1);
+}
+
+#[tokio::test]
+async fn status_endpoint_and_info_page() {
+    let s = setup("status").await;
+    let mut c = TcpStream::connect(s.proxy).await.unwrap();
+    c.write_all(format!("GET {} HTTP/1.1\r\nHost: x\r\n\r\n", proxy::STATUS_PATH).as_bytes())
+        .await
+        .unwrap();
+    let resp = read_to_end(&mut c).await;
+    let body = resp.split_once("\r\n\r\n").unwrap().1;
+    let st: flacon_core::engine::Status = serde_json::from_str(body).unwrap();
+    assert_eq!(st.groups.len(), 1);
+    assert_eq!(st.groups[0].id, "g");
+    assert!(st.groups[0].primary.is_none());
+
+    let mut c = TcpStream::connect(s.proxy).await.unwrap();
+    c.write_all(b"GET / HTTP/1.1\r\n\r\n").await.unwrap();
+    assert!(read_to_end(&mut c).await.contains("代理运行中"));
+
+    let mut c = TcpStream::connect(s.proxy).await.unwrap();
+    c.write_all(b"garbage\r\n\r\n").await.unwrap();
+    assert!(read_to_end(&mut c).await.starts_with("HTTP/1.1 400 "));
+}
+
+#[tokio::test]
+async fn status_requests_are_not_counted() {
+    let s = setup("nocount").await;
+    for _ in 0..3 {
+        let mut c = TcpStream::connect(s.proxy).await.unwrap();
+        c.write_all(format!("GET {} HTTP/1.1\r\n\r\n", proxy::STATUS_PATH).as_bytes())
+            .await
+            .unwrap();
+        read_to_end(&mut c).await;
+    }
+    let c = s.engine.status().counters;
+    assert_eq!((c.connections_total, c.connections_active), (0, 0));
+}

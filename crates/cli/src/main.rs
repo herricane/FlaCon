@@ -5,7 +5,10 @@ use clap::{Args, Parser, Subcommand};
 use flacon_core::config::Config;
 use tracing_subscriber::EnvFilter;
 
+mod fmt;
 mod probe;
+mod run;
+mod status;
 
 /// FlaCon (Flash Console)：为主机下载挑选官方 CDN 的最优节点，经本地 HTTP 代理转发。
 #[derive(Debug, Parser)]
@@ -31,8 +34,12 @@ enum Command {
     Probe(ProbeArgs),
     /// 通过 DNS（ECS）发现各地区的 CDN 边缘节点
     Discover,
-    /// 查看运行中代理的状态与统计
-    Status,
+    /// 查看运行中代理的状态与统计（仅本机）
+    Status {
+        /// 输出原始 JSON
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Args)]
@@ -68,9 +75,9 @@ async fn main() -> Result<()> {
     let config = Config::load(cli.config.as_deref())?;
     match cli.command {
         Command::Probe(args) => probe::run(&config, &args.groups, args.top).await,
-        Command::Run => bail!("`run` 尚未实现（阶段 1d）"),
+        Command::Run => run::run(config).await,
         Command::Discover => bail!("`discover` 尚未实现（阶段 2）"),
-        Command::Status => bail!("`status` 尚未实现（阶段 1d）"),
+        Command::Status { json } => status::run(&config, json).await,
     }
 }
 
