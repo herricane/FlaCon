@@ -187,7 +187,7 @@ Settings live in `flacon.toml` in your user config directory, shared by the app 
 4. **Staying on the best node**:
    - Startup begins with a quick round (one handshake per candidate) so acceleration starts within about 2 seconds; a full round follows at once and takes the best node it finds.
    - Discovery runs in the background after startup (about 25 seconds) and probes again, switching only to a clearly faster node.
-   - Every 10 minutes it re-probes, and only switches when a new node is more than 20% faster, which avoids flapping.
+   - Every minute it re-measures the nodes in use and the 10 best of the last full round; every 10 minutes it re-probes all candidates. It only switches when a node is more than 20% faster, which avoids flapping.
    - When the node in use can't be reached, the same request moves on to a backup, which becomes the new primary. The failed node cools down for 60 seconds and a re-probe starts early.
 5. **Measured throughput**: large connections (≥ 1 MB) through a selected node record their real download rate, shown in `flacon status`. Switch downloads require the console's client certificate, so FlaCon can't test download speed itself; real traffic is used instead.
 

@@ -57,6 +57,8 @@ struct GroupState {
     /// The selection comes from the quick start-up round; the first full round may replace it
     /// without counting as a switch.
     provisional: bool,
+    /// The best nodes of the last full (or quick) round, re-measured every minute in between.
+    top: Vec<IpAddr>,
     last_probe: Option<Instant>,
     candidates: usize,
     switches: u64,
@@ -67,8 +69,17 @@ struct GroupState {
 enum Pass {
     /// One handshake per candidate with a short timeout: a good node fast, if not the best.
     Quick,
+    /// Every candidate, with all rounds.
     Full,
+    /// Only the current nodes and the last full round's best: notices a node slowing down
+    /// within a minute without re-measuring hundreds of candidates each time.
+    Light,
 }
+
+/// How often the light round runs between full rounds.
+const LIGHT_EVERY: Duration = Duration::from_secs(60);
+/// How many of a full round's best nodes the light round re-measures.
+const LIGHT_SET: usize = 10;
 
 /// Timeout of each quick-round handshake. The nodes worth having answer well within it.
 const QUICK_TIMEOUT_MS: u64 = 1200;
@@ -76,7 +87,7 @@ const QUICK_TIMEOUT_MS: u64 = 1200;
 impl Pass {
     fn config(self, cfg: &ProbeConfig) -> ProbeConfig {
         match self {
-            Pass::Full => cfg.clone(),
+            Pass::Full | Pass::Light => cfg.clone(),
             // One handshake per node, so more of them can be in flight at once
             Pass::Quick => ProbeConfig {
                 rounds: 1,
@@ -253,23 +264,32 @@ impl Engine {
         let discover_every = Duration::from_secs(self.config.discovery.interval_secs);
         let mut next_discovery = Instant::now();
         // A quick round first, so acceleration starts within a second or two; the full round
-        // follows at once and may refine the choice
+        // follows at once and may refine the choice. Between full rounds, a light round every
+        // minute re-measures the nodes in use and the best few.
         self.probe_all(Pass::Quick).await;
+        let mut next_full = Instant::now();
         loop {
-            self.probe_all(Pass::Full).await;
-            if self.config.discovery.enabled && Instant::now() >= next_discovery {
-                next_discovery = Instant::now() + discover_every;
-                let new = self.refresh_discovery().await;
-                if new > 0 {
-                    tracing::info!(new, "discovery found new nodes, re-probing now");
-                    continue;
+            if Instant::now() >= next_full {
+                next_full = Instant::now() + probe_every;
+                self.probe_all(Pass::Full).await;
+                if self.config.discovery.enabled && Instant::now() >= next_discovery {
+                    next_discovery = Instant::now() + discover_every;
+                    let new = self.refresh_discovery().await;
+                    if new > 0 {
+                        tracing::info!(new, "discovery found new nodes, re-probing now");
+                        next_full = Instant::now();
+                        continue;
+                    }
                 }
+            } else {
+                self.probe_all(Pass::Light).await;
             }
             tokio::select! {
-                _ = tokio::time::sleep(probe_every) => {}
+                _ = tokio::time::sleep(LIGHT_EVERY.min(probe_every)) => {}
                 _ = self.reprobe.notified() => {
                     tokio::time::sleep(REPROBE_DEBOUNCE).await;
                     tracing::info!("re-probing early after a node failure");
+                    next_full = Instant::now();
                 }
             }
         }
@@ -344,17 +364,33 @@ impl Engine {
     async fn probe_group(&self, group: &Group, pass: Pass) {
         let dns_timeout = Duration::from_millis(self.config.probe.timeout_ms);
         let started = Instant::now();
-        let mut cands = candidates::gather(group, &self.seeds, dns_timeout).await;
-        let current = read(&self.state)
+        let (current, top) = read(&self.state)
             .get(&group.id)
-            .and_then(|s| s.selection.clone());
-        // Add discovered nodes and the currently selected ones (so they are re-measured every round)
+            .map(|s| (s.selection.clone(), s.top.clone()))
+            .unwrap_or_default();
+        let mut cands = if pass == Pass::Light && !top.is_empty() {
+            candidates::Candidates {
+                ips: top,
+                ..Default::default()
+            }
+        } else {
+            candidates::gather(group, &self.seeds, dns_timeout).await
+        };
+        // Add discovered nodes (except in a light round) and the currently selected ones (so they
+        // are re-measured every round)
         let mut seen: HashSet<IpAddr> = cands.ips.iter().copied().collect();
-        let extra: Vec<IpAddr> = read(&self.discovered)
-            .get(&group.id)
+        let discovered: Vec<IpAddr> = if pass == Pass::Light {
+            Vec::new()
+        } else {
+            read(&self.discovered)
+                .get(&group.id)
+                .into_iter()
+                .flatten()
+                .copied()
+                .collect()
+        };
+        let extra: Vec<IpAddr> = discovered
             .into_iter()
-            .flatten()
-            .copied()
             .chain(current.iter().flat_map(|s| s.ips().collect::<Vec<_>>()))
             .collect();
         for ip in extra {
@@ -398,8 +434,15 @@ impl Engine {
         let mut state = write(&self.state);
         let st = state.entry(group.id.clone()).or_default();
         st.last_probe = Some(Instant::now());
-        st.candidates = cands.ips.len();
-        st.provisional = pass == Pass::Quick;
+        if pass != Pass::Light {
+            st.candidates = cands.ips.len();
+            st.provisional = pass == Pass::Quick;
+            st.top = selector::rank(&results)
+                .iter()
+                .take(LIGHT_SET)
+                .map(|r| r.result.ip)
+                .collect();
+        }
         match outcome {
             Reselect::Switched(sel) => {
                 if first {
