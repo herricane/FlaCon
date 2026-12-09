@@ -38,6 +38,23 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "publisher": "herricane",
+    "category": "Utility",
+    "shortDescription": "Console download accelerator",
+    "longDescription": "Speeds up Nintendo Switch and PlayStation downloads by routing them through the fastest official CDN node, entirely on your own computer.",
+    "copyright": "Copyright (c) 2026 herricane. MIT License.",
+    "macOS": {
+      "signingIdentity": "-"
+    },
+    "windows": {
+      "nsis": {
+        "languages": [
+          "English",
+          "SimpChinese"
+        ],
+        "displayLanguageSelector": false
+      }
+    }
   }
 }

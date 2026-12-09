@@ -56,3 +56,38 @@ jobs:
           echo "flacon release size: ${size} bytes (limit ${limit})"
           [ "$size" -lt "$limit" ]
       - run: ${{ matrix.bin }} --version
+
+  gui:
+    # Desktop app: frontend checks, then clippy on each OS (the Rust side embeds the built frontend)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: crates/gui
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install WebKitGTK and friends
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: crates/gui/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: crates/gui/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - if: runner.os == 'Linux'
+        run: pnpm typecheck && pnpm lint
+      - run: pnpm build
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy -p flacon-gui --all-targets --locked -- -D warnings

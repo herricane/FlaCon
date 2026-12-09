@@ -13,6 +13,25 @@ pnpm dev                             # UI only, in a browser, with a simulated b
 pnpm tauri build --debug --no-bundle # a debug build of the app without installers
 ```
 
-`pnpm typecheck` and `pnpm lint` check the frontend.
+`pnpm typecheck` and `pnpm lint` check the frontend. `pnpm dev` takes `?platform=windows` (or `linux`, `mac`) to preview another OS's window layout.
 
-The icons in `src-tauri/icons` are Tauri's placeholders until FlaCon has its own.
+On Linux, building needs WebKitGTK and friends; on Ubuntu / Debian:
+
+```sh
+sudo apt install libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+```
+
+## Installers
+
+```sh
+pnpm tauri build --bundles dmg                                    # macOS (this machine's architecture)
+pnpm tauri build --target universal-apple-darwin --bundles dmg    # macOS universal, as released
+pnpm tauri build --bundles nsis                                   # Windows .exe installer
+pnpm tauri build --bundles deb                                    # Ubuntu / Debian
+```
+
+The release workflow (`.github/workflows/release.yml`) builds all three on a `v*` tag. There is no `.msi`: WiX needs a purely numeric version, and pre-release versions end in `-alpha.N`.
+
+## Icons
+
+`src-tauri/icons` is generated from one 1024×1024 PNG with `pnpm tauri icon <png>`.
