@@ -161,6 +161,11 @@ async fn unmatched_domain_goes_direct() {
 
 #[tokio::test]
 async fn unreachable_accelerated_domain_returns_502() {
+    // Proxy software in fake-IP mode answers every lookup, even for .invalid
+    if tokio::net::lookup_host("accel.invalid:443").await.is_ok() {
+        eprintln!("skipped: system DNS resolves accel.invalid (fake-IP proxy software?)");
+        return;
+    }
     let s = setup("502").await;
     // No selection, so fall back to system DNS; .invalid never resolves
     let mut c = TcpStream::connect(s.proxy).await.unwrap();
