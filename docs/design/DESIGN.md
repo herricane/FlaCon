@@ -46,6 +46,10 @@
 - **Pinned platform bar:** the title row (macOS) and the platform selector never scroll. Content scrolls up under the selector through a frosted backdrop: blur plus a tint that fades out over the bar's last ~32px, so content blurs gradually instead of being cut off. The glass only fades in once the page has scrolled.
 - **Collapsibles** hold their collapsed height until removed (`fill-mode-forwards`). Otherwise WebKit draws one full-height frame at the end of the collapse, and the auto-height window would flash back to the expanded size.
 
+**App icon**
+- A lightning bolt (the "Flash" in the name) inside the aurora ring, on a dark navy rounded tile that follows the macOS icon grid (824 px tile on a 1024 canvas).
+- The source is `crates/gui/app-icon.png`; `pnpm tauri icon` generates every size from it. It was chosen over a download arrow and a power symbol.
+
 **Details and stats**
 - Node, latency and stats details are de-emphasised in a collapsed "Details" section.
 - Stats (downloaded, peak, connections) reset on stop and on platform change.

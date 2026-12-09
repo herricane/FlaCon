@@ -34,4 +34,4 @@ The release workflow (`.github/workflows/release.yml`) builds all three on a `v*
 
 ## Icons
 
-`src-tauri/icons` is generated from one 1024×1024 PNG with `pnpm tauri icon <png>`.
+`src-tauri/icons` is generated from `app-icon.png` (1024×1024) with `pnpm tauri icon`; delete the `android` and `ios` folders it also creates. The icon was drawn in a local mockup (aurora ring + lightning bolt on a dark tile, macOS icon grid).
