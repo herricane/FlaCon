@@ -8,7 +8,7 @@
 |---|---|---|
 | 主机 | Switch → PS4/PS5 | Xbox（DNS 模式，暂不做） |
 | 接入方式 | HTTP 代理（CONNECT 透传 + 明文 HTTP 转发） | DNS 模式 |
-| 终端 | 桌面 CLI（Win/Mac） | 桌面 GUI（Tauri 2）、Android 原生（Compose + uniffi） |
+| 终端 | 桌面 CLI（Win/Mac/Linux）、桌面 GUI（Tauri 2，已完成） | 菜单栏 / 托盘、Android 原生（Compose + uniffi） |
 | 不做 | iOS、UDP 联机加速、MITM | — |
 | 语言 | 代码、注释、日志/CLI 输出、README 用英文（中文 README 见 `README.zh-CN.md`，两者同步更新）；开发计划用中文 | GUI 中英双语，默认跟随系统语言，可手动切换 |
 | 运行环境 | 假定运行 FlaCon 的设备**没有**开启系统代理 / TUN 虚拟网卡类软件 | 高阶功能：与代理软件共存（见下） |
@@ -56,7 +56,7 @@
 - SOCKS5 / HTTP 上游：把非加速流量交给代理软件的端口，供只开系统代理、又希望主机其它流量走代理的用户使用。
 
 ## 核心设计
-1. **候选 IP 发现**：沿 CNAME 链找到 CDN 权威 DNS，带 EDNS Client Subnet（国内各省/运营商、HK/JP/SG/US）查询，收集边缘节点；内置种子列表兜底（后续由 GitHub Actions 每日更新）。
+1. **候选 IP 发现**：沿 CNAME 链找到 CDN 权威 DNS，带 EDNS Client Subnet（国内各省/运营商、HK/JP/SG/US）查询，收集边缘节点；内置种子列表兜底（由 GitHub Actions 每周自动更新，见「种子自动更新」）。
    - 实测：带代理工具（Clash/Surge 等 TUN + fake-IP）的机器上，系统 DNS 和发往公共 DNS 的 UDP 53 都会被劫持（返回 198.18.0.0/15）。因此发现走 **DoH**（AliDNS JSON 接口支持 `edns_client_subnet` 参数），并过滤 fake-IP 段。
    - 实现（阶段 2a）：不自己沿 CNAME 找权威 DNS，而是通过公共 DoH（AliDNS、DNSPod，均会把 ECS 转发给权威）带 ECS 查询，效果等同且不受明文 DNS 劫持影响。地区网段见 `data/regions.toml`；`flacon discover --write-seeds` 生成种子。注意 DNSPod 不接受编码成 `%2F` 的网段，且并发高会限流。
    - 同一厂商的不同域名可能落在不同的 CDN 边缘集群（如 Switch 的 atum/sun/aqua 分属 Akamai 不同集群），候选 IP **按组**管理，不跨组混用。
@@ -107,14 +107,65 @@ data/         platforms.toml（域名池）、seeds.json（种子 IP）
 后续：`crates/ffi`（uniffi，供 Android 使用）、`apps/gui`（Tauri 桌面）、`apps/android`。
 
 ## 阶段
-发布流程已提前搭好：推送 `v*` 标签后 GitHub Actions 自动构建 macOS（universal）、Windows、Linux（musl 静态）二进制并发布到 Releases（`-alpha` 等带横线的版本标为预发布）。启动时各组并行测速，约 3 秒全部选点完成。
+发布流程已提前搭好：推送 `v*` 标签后 GitHub Actions 自动构建并发布到 Releases（`-alpha` 等带横线的版本标为预发布）：
+- 命令行：macOS（universal）、Windows、Linux（musl 静态）二进制；
+- 桌面版：macOS universal `.dmg`、Windows NSIS `-setup.exe`、Ubuntu / Debian `.deb`（不做 AppImage 和 `.msi`）。
 
-| 阶段 | 内容 | 验收 |
-|---|---|---|
-| 0 | workspace、release 体积优化、tracing、CI | 能编译出空壳 CLI |
-| 1 | config + matcher + 种子 + TCP/TLS 测速 + selector + 代理 + stats + `run`/`probe` + 域名发现日志 | `curl -x` 命中最优 IP 且证书正常；**Switch 真机下载对比** |
-| 2 | ECS 发现、吞吐测试、定时调度、滞回、故障切换、降级 | `discover` 列出多地区节点；模拟故障能自动切换 |
-| 3 | PS 域名池（平台 ID `ps`）、明文 HTTP keep-alive、HTTP 组按建连测速；SOCKS5 上游挪到“与代理软件共存”高阶功能 | PS 真机实测 |
-| 4 | Tauri 桌面 GUI | Win/Mac 启停、实时状态 |
-| 5 | uniffi + Android Compose（前台服务） | 真机联调 |
-| 6 | 远程配置 + 镜像、合规声明、macOS 签名公证 / Windows 签名、安装包 | 正式版 GitHub Release |
+启动时各组并行测速，约 3 秒全部选点完成。
+
+| 阶段 | 内容 | 验收 | 状态 |
+|---|---|---|---|
+| 0 | workspace、release 体积优化、tracing、CI | 能编译出空壳 CLI | ✅ |
+| 1 | config + matcher + 种子 + TCP/TLS 测速 + selector + 代理 + stats + `run`/`probe` + 域名发现日志 | `curl -x` 命中最优 IP 且证书正常；**Switch 真机下载对比** | 功能完成，真机对比待测 |
+| 2 | ECS 发现、吞吐测试、定时调度、滞回、故障切换、降级 | `discover` 列出多地区节点；模拟故障能自动切换 | ✅ |
+| 3 | PS 域名池（平台 ID `ps`）、明文 HTTP keep-alive、HTTP 组按建连测速；SOCKS5 上游挪到“与代理软件共存”高阶功能 | PS 真机实测 | 功能完成，真机待测 |
+| 4 | Tauri 桌面 GUI | Win/Mac 启停、实时状态 | macOS 已实测；Windows / Ubuntu 待测 |
+| 4.5 | 官网、自动更新、种子自动更新、菜单栏 / 托盘 | 见下面各节 | 官网 ✅，其余进行中 |
+| 5 | uniffi + Android Compose（前台服务） | 真机联调 | 未开始 |
+| 6 | 远程配置 + 镜像、合规声明、安装包 | 正式版 GitHub Release | 未开始（不做签名公证，见「决定」） |
+
+## 待测试（用户实测，2026-12-09 起）
+功能都已实现，只差真实环境验证：
+- [ ] **Switch 真机下载对比**：同一游戏开 / 关代理交替下载几次，记录用时（方法见 README「Help test FlaCon」）。结果用于官网和推广。
+- [ ] **PS4 / PS5 真机**：能否连上、下载是否走优选节点、域名日志里有没有漏掉的下载域名。
+- [ ] **Ubuntu `.deb`**：安装、启动；展开 / 收起「详细信息」时窗口高度能否跟着变（GTK 下不可调大小窗口的 `setSize` 没验证过）；主机能否连上。
+- [ ] **Windows 桌面版**：安装（SmartScreen）、防火墙提示、启停、窗口高度。
+- [ ] **TUN 绕开（Windows / Linux）**：已实现、CI 能编译，但没在真实代理软件下测过；Linux 的 `SO_BINDTOIFINDEX` 可能需要 `CAP_NET_RAW`（失败会提示并回退为普通连接）。
+
+## 官网（已上线，2026-12-09）
+- 地址 https://flacon.top （也有 www）。域名在腾讯云购买，DNS 托管在 Cloudflare，网站放在 Cloudflare Pages（项目名 `flacon`）。国内不翻墙实测：电脑、手机、微信内均可打开和下载。
+- `website/` 是纯静态页面，没有构建步骤：默认中文，可切英文；颜色模式有跟随系统 / 浅色 / 深色。首屏圆环、「主机设置」卡片、设置页按桌面版的字体、配色和布局仿制。手机上提示改用电脑打开并可复制网址；微信内提示「在浏览器打开」。
+- 部署：`.github/workflows/website.yml` 在网站改动、每次发版后（或手动）运行，把最新版本的桌面安装包复制到 `/dl/` 并生成 `release.js`（版本、文件名、大小）。安装包都小于 Pages 单文件 25 MiB 的上限，所以不用 R2，下载也不依赖 GitHub。密钥：`CLOUDFLARE_API_TOKEN`（只需 Cloudflare Pages: Edit）、`CLOUDFLARE_ACCOUNT_ID`。
+- 访问统计：用 Cloudflare Web Analytics（不用 cookie，免费），在 Pages 项目里开启。只统计官网访问，与 App「不上报数据」无关。
+
+## 自动更新（进行中）
+用 Tauri updater 插件。版本清单 `latest.json` 和更新包都放在 flacon.top，国内可直接访问。
+- **签名**：updater 用自己的密钥对（minisign）校验更新包，不需要苹果 / 微软证书。私钥存为 GitHub 密钥 `TAURI_SIGNING_PRIVATE_KEY`，并在本地备份；私钥丢失后，已安装的版本就再也收不到更新。
+- **产物**：发版时同时生成 macOS 的 `.app.tar.gz` 和 Windows 的 `-setup.exe`，以及各自的 `.sig`。官网工作流据此生成 `/update/latest.json`。macOS universal 包同时填 `darwin-aarch64` 和 `darwin-x86_64`。
+- **Linux**：updater 只支持 AppImage，不支持 `.deb`，所以 Ubuntu 上只提示有新版本，并打开官网下载。
+- **交互**：启动时检查一次，之后每 6 小时检查一次，失败时静默。有新版本时，底栏版本号旁出现「新版本 vX · 更新」。点击后下载、安装并重启。正在加速时先提示「更新会停止加速，主机会暂时断网」。
+- 第一个带自动更新的版本（alpha.6）发布后，要等到下一个版本发布，才能端到端验证升级。
+
+## 种子自动更新（进行中）
+- **种子是什么**：`data/seeds.json` 是各加速组**已知 CDN 节点 IP** 的列表，编译进程序，作为候选节点的来源之一。另外两个来源是系统 DNS，以及每次启动时实时运行的多地区节点发现（DoH + ECS）。
+- **和加速域名列表的区别**：加速域名列表是 `data/platforms.toml`，决定**哪些域名**要加速、怎么分组。种子决定的是这些域名**有哪些节点 IP** 可以测。两者不是一回事。在线更新域名列表属于阶段 6 的「远程配置」。
+- **做法**：GitHub Actions 每周运行一次 `flacon discover all --write-seeds data/seeds.json`。如果每组都找到了节点、数量也没有骤降，就提交到 main。下一个发布的版本会带上更新后的种子。
+- **不影响运行中的 App**：App 运行时不会去远端拉种子，用的始终是编译进去的那份，加上本地实时发现的节点。所以更新过程不会和加速冲突，没网时也不受影响。
+
+## 菜单栏 / 托盘（计划，暂不做）
+参考 Magpie 的交互：常驻菜单栏 / 托盘，左键弹出简化面板，右键打开菜单（打开完整界面、开始 / 停止、退出）。
+- **简化面板**：圆环（开始 / 停止、实时速度），加上服务器和端口（带复制按钮）。
+- **完整界面**：现在的主窗口。关闭主窗口后程序仍在菜单栏运行，加速不中断。
+- **macOS**：菜单栏图标，左键弹出贴在图标下方的无边框小窗。可以考虑隐藏 Dock 图标，作为设置项。
+- **Windows**：通知区域图标，左键弹出靠近任务栏的小窗，右键菜单。
+- **Ubuntu**：GNOME 默认不显示托盘，需要 AppIndicator 扩展（Ubuntu 自带 `ubuntu-appindicators`）。很多环境下左键也只能弹菜单，所以 Linux 以右键菜单为主，「打开完整界面」放在菜单里。
+- 用 Tauri 2 的 `tray-icon`，以及第二个 webview 窗口（同一前端的 `?view=mini` 路由）。
+
+## 推广（测试完成后）
+- 分享卡片图（1200×630，og:image）、小红书和 X 的截图与十几秒的演示录屏。
+- 有了真机对比数据后，在官网首屏和推广文案中写上实测提升，而不是只写形容词。
+
+## 决定
+- **不做** macOS 签名公证、Windows 代码签名（不想花钱）。首次打开的提示在 README 和官网里写清楚。
+- **暂不做**反馈渠道（邮箱 / 群）。官网先只链接 GitHub Issues。
+- 官网访问统计用 Cloudflare Web Analytics。

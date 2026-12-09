@@ -1,0 +1,58 @@
+name: Seeds
+
+# Refreshes data/seeds.json (known CDN node IPs per group, compiled into FlaCon) once a week by
+# running multi-region discovery, and commits it to main so the next release ships fresh seeds.
+# Running apps are unaffected: they never fetch seeds at runtime.
+on:
+  schedule:
+    - cron: "0 3 * * 1" # Mondays 03:00 UTC
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Discover nodes
+        run: |
+          cargo build --release --locked -p flacon-cli
+          ./target/release/flacon discover all --write-seeds /tmp/seeds.json
+
+      - name: Check the result
+        id: check
+        run: |
+          python3 - <<'EOF'
+          import json, os
+          old = json.load(open("data/seeds.json"))
+          new = json.load(open("/tmp/seeds.json"))
+          changed = False
+          for group, ips in old["groups"].items():
+              fresh = new["groups"].get(group, [])
+              print(f"{group}: {len(ips)} -> {len(fresh)}")
+              # A big drop usually means discovery partly failed (DoH errors, rate limits), not that
+              # the CDN shrank; keep the old seeds then.
+              if len(fresh) < max(1, len(ips) // 2):
+                  raise SystemExit(f"::error::{group} dropped from {len(ips)} to {len(fresh)} nodes; not updating")
+              changed |= set(fresh) != set(ips)
+          changed |= set(new["groups"]) != set(old["groups"])
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"changed={'true' if changed else 'false'}\n")
+          EOF
+
+      - name: Commit
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          cp /tmp/seeds.json data/seeds.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/seeds.json
+          git commit -m "chore(data): refresh seeds"
+          git push
