@@ -431,7 +431,14 @@ pub fn run() {
                 request_quit(app);
             }
         })
-        .on_window_event(tray::on_window_event)
+        .on_window_event(|window, event| {
+            // The main window is gone only when closing it quits ("Run in background" off). The
+            // hidden tray panel would otherwise keep the app alive with no way to reopen it.
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                window.app_handle().exit(0);
+            }
+            tray::on_window_event(window, event);
+        })
         .invoke_handler(tauri::generate_handler![
             settings,
             set_platform,

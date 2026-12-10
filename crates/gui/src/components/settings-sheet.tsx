@@ -73,7 +73,7 @@ export function SettingsSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="rounded-t-2xl px-5 pt-2 pb-6 outline-none"
+        className="max-h-[50svh] gap-3 rounded-t-2xl px-5 pt-2 pb-0 outline-none"
         // Focus the sheet itself, not the first control, so nothing looks selected on open
         onOpenAutoFocus={(e) => {
           e.preventDefault()
@@ -86,99 +86,102 @@ export function SettingsSheet({
           <SheetDescription className="sr-only">{t("settings.title")}</SheetDescription>
         </SheetHeader>
 
-        <FieldGroup className="gap-4">
-          <Field>
-            <FieldLabel className="text-xs text-faint">{t("settings.appearance")}</FieldLabel>
-            <Segmented
-              id="theme"
-              aria-label={t("settings.appearance")}
-              value={theme}
-              onChange={setTheme}
-              options={[
-                { value: "system", label: t("settings.system") },
-                { value: "light", label: t("settings.light") },
-                { value: "dark", label: t("settings.dark") },
-              ]}
-            />
-          </Field>
-
-          <Field>
-            <FieldLabel htmlFor="lang" className="text-xs text-faint">
-              {t("settings.language")}
-            </FieldLabel>
-            <Select
-              value={lang}
-              onValueChange={(v) => {
-                setLang(v as LangChoice)
-                setLangChoice(v as LangChoice)
-              }}
-            >
-              {/* Extra right padding keeps the chevron off the edge */}
-              <SelectTrigger id="lang" className="h-9 w-full pr-3.5 pl-3">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="auto">{t("settings.followSystem")}</SelectItem>
-                  <SelectItem value="en">English</SelectItem>
-                  <SelectItem value="zh-Hans">简体中文</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
-
-          <Section title={t("settings.network")}>
-            {locked && <p className="pb-1 text-[11.5px] text-faint">{t("settings.locked")}</p>}
-            {/* Re-keyed on open so the field starts from the saved port */}
-            <PortField key={`${port}-${open}`} port={port} locked={locked} onCommit={onPortChange} />
-            <Field orientation="horizontal" data-disabled={locked} className="border-t py-2.5 has-[>[data-slot=field-content]]:items-center">
-              <FieldContent className={locked ? "opacity-50" : undefined}>
-                <FieldLabel htmlFor="bypass">{t("settings.bypass")}</FieldLabel>
-                <FieldDescription className="text-[11.5px]">{t("settings.bypassHint")}</FieldDescription>
-              </FieldContent>
-              <Switch
-                id="bypass"
-                checked={bypassTun}
-                disabled={locked}
-                onCheckedChange={(on) => void onBypassChange(on)}
+        {/* At most half the window: the settings scroll below the pinned title */}
+        <div className="-mx-5 min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-6">
+          <FieldGroup className="gap-4">
+            <Field>
+              <FieldLabel className="text-xs text-faint">{t("settings.appearance")}</FieldLabel>
+              <Segmented
+                id="theme"
+                aria-label={t("settings.appearance")}
+                value={theme}
+                onChange={setTheme}
+                options={[
+                  { value: "system", label: t("settings.system") },
+                  { value: "light", label: t("settings.light") },
+                  { value: "dark", label: t("settings.dark") },
+                ]}
               />
             </Field>
-          </Section>
 
-          <Section title={t("settings.general")}>
-            <SwitchRow
-              id="autostart"
-              label={t("settings.launch")}
-              hint={t(platform === "mac" ? "settings.launchHintMac" : "settings.launchHint")}
-              checked={autostart}
-              onChange={(on) => void toggleAutostart(on)}
-              first
-            />
-            <SwitchRow
-              id="auto-accelerate"
-              label={t("settings.autoStart")}
-              hint={t("settings.autoStartHint")}
-              checked={prefs.autoStart}
-              onChange={(on) => setPref("autoStart", on)}
-            />
-            <SwitchRow
-              id="keep-running"
-              label={t("settings.keepRunning")}
-              hint={t(platform === "mac" ? "settings.keepRunningHintMac" : "settings.keepRunningHint")}
-              checked={!prefs.closeQuits}
-              onChange={(on) => setPref("closeQuits", !on)}
-            />
-            {platform === "mac" && (
+            <Field>
+              <FieldLabel htmlFor="lang" className="text-xs text-faint">
+                {t("settings.language")}
+              </FieldLabel>
+              <Select
+                value={lang}
+                onValueChange={(v) => {
+                  setLang(v as LangChoice)
+                  setLangChoice(v as LangChoice)
+                }}
+              >
+                {/* Extra right padding keeps the chevron off the edge */}
+                <SelectTrigger id="lang" className="h-9 w-full pr-3.5 pl-3">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="auto">{t("settings.followSystem")}</SelectItem>
+                    <SelectItem value="en">English</SelectItem>
+                    <SelectItem value="zh-Hans">简体中文</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+
+            <Section title={t("settings.network")}>
+              {locked && <p className="pb-1 text-[11.5px] text-faint">{t("settings.locked")}</p>}
+              {/* Re-keyed on open so the field starts from the saved port */}
+              <PortField key={`${port}-${open}`} port={port} locked={locked} onCommit={onPortChange} />
+              <Field orientation="horizontal" data-disabled={locked} className="border-t py-2.5 has-[>[data-slot=field-content]]:items-center">
+                <FieldContent className={locked ? "opacity-50" : undefined}>
+                  <FieldLabel htmlFor="bypass">{t("settings.bypass")}</FieldLabel>
+                  <FieldDescription className="text-[11.5px]">{t("settings.bypassHint")}</FieldDescription>
+                </FieldContent>
+                <Switch
+                  id="bypass"
+                  checked={bypassTun}
+                  disabled={locked}
+                  onCheckedChange={(on) => void onBypassChange(on)}
+                />
+              </Field>
+            </Section>
+
+            <Section title={t("settings.general")}>
               <SwitchRow
-                id="hide-dock"
-                label={t("settings.hideDock")}
-                hint={t("settings.hideDockHint")}
-                checked={hideDock}
-                onChange={(on) => void toggleHideDock(on)}
+                id="autostart"
+                label={t("settings.launch")}
+                hint={t(platform === "mac" ? "settings.launchHintMac" : "settings.launchHint")}
+                checked={autostart}
+                onChange={(on) => void toggleAutostart(on)}
+                first
               />
-            )}
-          </Section>
-        </FieldGroup>
+              <SwitchRow
+                id="auto-accelerate"
+                label={t("settings.autoStart")}
+                hint={t("settings.autoStartHint")}
+                checked={prefs.autoStart}
+                onChange={(on) => setPref("autoStart", on)}
+              />
+              <SwitchRow
+                id="keep-running"
+                label={t("settings.keepRunning")}
+                hint={t(platform === "mac" ? "settings.keepRunningHintMac" : "settings.keepRunningHint")}
+                checked={!prefs.closeQuits}
+                onChange={(on) => setPref("closeQuits", !on)}
+              />
+              {platform === "mac" && (
+                <SwitchRow
+                  id="hide-dock"
+                  label={t("settings.hideDock")}
+                  hint={t("settings.hideDockHint")}
+                  checked={hideDock}
+                  onChange={(on) => void toggleHideDock(on)}
+                />
+              )}
+            </Section>
+          </FieldGroup>
+        </div>
       </SheetContent>
     </Sheet>
   )

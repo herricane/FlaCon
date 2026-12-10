@@ -8,11 +8,9 @@ import { currentMonitor, getCurrentWindow, LogicalPosition, LogicalSize } from "
 import * as React from "react"
 
 import { api, inTauri } from "@/lib/api"
-import { platform } from "@/lib/platform"
 
-/** Never shorter than this, so the settings sheet always fits (about 651 px tall on macOS, which
- *  has the extra "Hide Dock icon" row, and 593 px elsewhere). */
-const MIN_HEIGHT = platform === "mac" ? 660 : 600
+/** Never shorter than this (the settings sheet scrolls, so it needn't fit in full). */
+const MIN_HEIGHT = 560
 /** Gap kept between the window and the screen edges (Dock, taskbar, menu bar). */
 const MARGIN = 8
 /** The window is not resizable, so its width is fixed (keep in sync with tauri.conf.json). */

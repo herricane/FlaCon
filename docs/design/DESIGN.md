@@ -113,14 +113,14 @@ A second, smaller window (300 × 380) opened from the menu bar / tray icon (`src
 - **Quit uses an exit icon**, not the power symbol, which already means "start" in the ring above.
 - **macOS:** borderless, translucent popover material with 12 px corners, just below the icon. **Windows:** borderless with the system shadow, above the taskbar icon. Linux trays only show menus, so there is no panel.
 - **Hides** when it loses focus, on Esc, and when the icon is right-clicked (the menu opens instead).
-- **Icon:** the app icon's open ring, as a template image on macOS. Off: a dashed ring. On: about three quarters solid from 12 o'clock, the rest still dashed. Windows / Linux: grey when off, teal when on.
+- **Icon:** a ring with the bolt inside, as a template image on macOS. Off: a dashed ring with clear gaps. On: a solid ring. Windows / Linux: grey when off, teal when on.
 
 ## Components (shadcn/ui unless noted)
 
 | Element | Component |
 |---|---|
 | Platform / theme selector | `ToggleGroup` + Motion `layoutId` sliding thumb |
-| Settings | `Sheet` with `FieldGroup` / `Field` |
+| Settings | `Sheet` with `FieldGroup` / `Field`; at most half the window tall, the title pinned and the rest scrolling |
 | Language | `Select` (chevron inset ~16px from the right edge) |
 | Toggles | `Switch` |
 | Port | `Input` |
