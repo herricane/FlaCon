@@ -48,11 +48,6 @@
     "macOS": {
       "signingIdentity": "-"
     },
-    "linux": {
-      "deb": {
-        "depends": ["libayatana-appindicator3-1"]
-      }
-    },
     "windows": {
       "nsis": {
         "languages": [

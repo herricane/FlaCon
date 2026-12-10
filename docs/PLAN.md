@@ -176,7 +176,7 @@ data/         platforms.toml（域名池）、seeds.json（种子 IP）
 - **隐藏程序坞图标**（仅 macOS，设置 → 通用，默认关闭）：只在菜单栏显示。存在配置目录的 `gui.json`，启动时就生效。
 - **开机启动**：现在所有平台都在后台打开（只有菜单栏 / 托盘图标，不弹窗口）。
 - **单实例**：再次打开 FlaCon（开始菜单、启动器）会唤出已在运行的那个，不会开第二个。
-- **Linux**：托盘只能弹菜单（左键也是），没有面板。GNOME 需要 AppIndicator 扩展（Ubuntu 自带）；`.deb` 已声明依赖 `libayatana-appindicator3-1`。没有托盘的桌面环境里，关窗口后可以再次打开 FlaCon 唤出窗口。
+- **Linux**：托盘只能弹菜单（左键也是），没有面板。GNOME 需要 AppIndicator 扩展（Ubuntu 自带）；`.deb` 依赖 `libayatana-appindicator3-1`（Tauri 启用托盘后自动加上）。没有托盘的桌面环境里，关窗口后可以再次打开 FlaCon 唤出窗口。
 - 实现：Tauri 2 `tray-icon`（`src-tauri/src/tray.rs`）+ 第二个 webview 窗口 `mini`（同一前端，按窗口 label 显示 `mini-panel.tsx`）。macOS 的半透明效果需要 `macOSPrivateApi`（不上架 App Store，没有影响）。
 
 ## 推广（测试完成后）
