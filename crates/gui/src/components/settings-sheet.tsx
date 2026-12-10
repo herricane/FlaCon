@@ -73,7 +73,7 @@ export function SettingsSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="max-h-[50svh] gap-3 rounded-t-2xl px-5 pt-2 pb-0 outline-none"
+        className="max-h-[75svh] gap-3 rounded-t-2xl px-5 pt-2 pb-0 outline-none"
         // Focus the sheet itself, not the first control, so nothing looks selected on open
         onOpenAutoFocus={(e) => {
           e.preventDefault()
@@ -86,7 +86,7 @@ export function SettingsSheet({
           <SheetDescription className="sr-only">{t("settings.title")}</SheetDescription>
         </SheetHeader>
 
-        {/* At most half the window: the settings scroll below the pinned title */}
+        {/* At most three quarters of the window: the settings scroll below the pinned title */}
         <div className="-mx-5 min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-6">
           <FieldGroup className="gap-4">
             <Field>

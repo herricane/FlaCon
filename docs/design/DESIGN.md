@@ -120,7 +120,7 @@ A second, smaller window (300 × 380) opened from the menu bar / tray icon (`src
 | Element | Component |
 |---|---|
 | Platform / theme selector | `ToggleGroup` + Motion `layoutId` sliding thumb |
-| Settings | `Sheet` with `FieldGroup` / `Field`; at most half the window tall, the title pinned and the rest scrolling |
+| Settings | `Sheet` with `FieldGroup` / `Field`; at most three quarters of the window tall, the title pinned and the rest scrolling |
 | Language | `Select` (chevron inset ~16px from the right edge) |
 | Toggles | `Switch` |
 | Port | `Input` |
