@@ -15,7 +15,7 @@ use std::time::Instant;
 use serde::Deserialize;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
-use tauri::tray::{MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tauri::tray::{TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Window, WindowEvent, Wry};
 
 /// Label of the panel window.
@@ -119,7 +119,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             };
             #[cfg(not(target_os = "linux"))]
             if matches!(button, tauri::tray::MouseButton::Left) {
-                if button_state == MouseButtonState::Up {
+                if button_state == tauri::tray::MouseButtonState::Up {
                     toggle_panel(tray.app_handle(), rect);
                 }
                 return;
