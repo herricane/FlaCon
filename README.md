@@ -77,7 +77,7 @@ FlaCon only chooses **where** your console's downloads come from. It never chang
 - **Only genuine nodes are used.** For the Switch and Switch 2, every candidate node must present a certificate that chains to Nintendo's CA for the real domain name, or it's discarded.
 - **PlayStation downloads** are plain HTTP, but the console verifies each package's signature, so a node can't slip in modified content.
 - **Nothing leaves your computer.** There are no FlaCon servers and no telemetry. FlaCon contacts only the CDN nodes it probes, and public DNS (AliDNS and DNSPod) to discover them.
-- **What stays on disk**: your settings, and a **domain log** that lists the domain names the console accessed (not addresses or content), to help find domains worth accelerating. Turn it off with `flacon config set domain_log ""`.
+- **What stays on disk**: your settings, and a **domain log** that lists the domain names the console accessed (not addresses or content), to help find domains worth accelerating. Turn it off with `flacon config set domain_log ""`. The desktop app also keeps a log, `flacon.log` in the same folder: the nodes it chose, and the size and speed of each download (host names only, never what was downloaded). It's capped at about 4 MB.
 - **Who can use the proxy**: devices on your local network, with no password; connections from public internet addresses are refused. Stop FlaCon when you're done, and don't run it on a public network such as a café's Wi-Fi.
 
 ## Proxy software
@@ -234,7 +234,7 @@ Domains (by traffic):
 **What to send back** (in an [issue](https://github.com/herricane/FlaCon/issues)):
 1. Download time (or speed) with and without the proxy, and your console model.
 2. The **domain log** `flacon-domains.log`, next to the config file (see [Configuration](#configuration); `flacon config get domain_log` prints the path). It lists the domains the console accessed through the proxy, one per line as `time(UTC)  domain  group`, where `-` means not accelerated yet.
-3. With the command line, the output of `flacon status`.
+3. With the desktop app, `flacon.log` from the same folder; with the command line, the output of `flacon status`.
 
 ## Current limitations
 

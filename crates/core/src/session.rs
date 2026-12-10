@@ -26,6 +26,8 @@ use crate::proxy;
 const SAMPLE_EVERY: Duration = Duration::from_secs(1);
 /// Weight of the newest sample in the smoothed download rate.
 const RATE_SMOOTHING: f64 = 0.5;
+/// While data flows, the average download rate is logged this often (in samples).
+const LOG_EVERY: u32 = 30;
 
 /// The proxy could not listen on its address (usually because another program uses the port).
 #[derive(Debug)]
@@ -198,9 +200,28 @@ async fn sample(engine: Arc<Engine>, rate: Arc<Mutex<Rate>>) {
     let mut prev = engine.stats.counters().bytes_down;
     let mut at = Instant::now();
     let mut idle_ticks = 0u32;
+    let (mut log_from, mut log_at, mut ticks) = (prev, at, 0u32);
     loop {
         tick.tick().await;
         let now = engine.stats.counters().bytes_down;
+        ticks += 1;
+        if ticks >= LOG_EVERY {
+            if now > log_from {
+                let c = engine.stats.counters();
+                tracing::info!(
+                    rate = format_args!(
+                        "{:.1} MB/s",
+                        (now - log_from) as f64
+                            / log_at.elapsed().as_secs_f64()
+                            / (1024.0 * 1024.0)
+                    ),
+                    active = c.connections_active,
+                    "download rate over the last {}s",
+                    log_at.elapsed().as_secs()
+                );
+            }
+            (log_from, log_at, ticks) = (now, Instant::now(), 0);
+        }
         let secs = at.elapsed().as_secs_f64().max(1e-3);
         at = Instant::now();
         let instant = now.saturating_sub(prev) as f64 / secs;

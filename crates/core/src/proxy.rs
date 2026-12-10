@@ -19,7 +19,7 @@ use tokio::task::JoinSet;
 use crate::engine::Engine;
 use crate::http1::{self, BodyLen, BufIo, Head};
 use crate::net::is_public;
-use crate::stats::{RouteKind, Stats};
+use crate::stats::{RATE_MIN_BYTES, RouteKind, Stats};
 use crate::upstream;
 
 /// Maximum size of the request head.
@@ -531,6 +531,21 @@ fn finish(
     engine.stats.record_domain(host, group, up, down);
     if let (Some(g), Some(ip)) = (group, node) {
         engine.stats.node_transfer(ip, g, down, down_active);
+    }
+    // One line per sizeable download, so the log shows which node served it and how fast. Only
+    // the host name is logged, never the path.
+    if down >= RATE_MIN_BYTES {
+        const MB: f64 = 1024.0 * 1024.0;
+        let secs = down_active.as_secs_f64();
+        let rate = if secs > 0.0 { down as f64 / secs } else { 0.0 };
+        tracing::info!(
+            %host,
+            group = group.unwrap_or("-"),
+            node = %node.map_or_else(|| "-".to_owned(), |ip| ip.to_string()),
+            size = format_args!("{:.1} MB", down as f64 / MB),
+            rate = format_args!("{:.1} MB/s", rate / MB),
+            "download finished"
+        );
     }
 }
 

@@ -369,14 +369,48 @@ async fn quit(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
     Ok(())
 }
 
+/// The log file, next to flacon.toml. Launched from the Dock or Start menu there is no terminal,
+/// so this is where the selected nodes and download rates can be read afterwards.
+const LOG_FILE: &str = "flacon.log";
+/// Beyond this the log is moved to `flacon.log.old` at launch, so at most two files are kept.
+const LOG_MAX_BYTES: u64 = 2 * 1024 * 1024;
+
+/// Logs to stderr and, if it can be opened, to the log file.
+fn init_logging(config_path: &Path) {
+    use tracing_subscriber::fmt::writer::MakeWriterExt;
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| "flacon_core=info,flacon_gui=info".into());
+    let path = config_path.with_file_name(LOG_FILE);
+    let file = (|| {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        if std::fs::metadata(&path).is_ok_and(|m| m.len() > LOG_MAX_BYTES) {
+            std::fs::rename(&path, path.with_extension("log.old"))?;
+        }
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+    })();
+    let builder = tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_ansi(false);
+    match file {
+        Ok(f) => builder
+            .with_writer(std::io::stderr.and(std::sync::Mutex::new(f)))
+            .init(),
+        Err(e) => {
+            builder.with_writer(std::io::stderr).init();
+            tracing::warn!(path = %path.display(), "cannot open the log file: {e}");
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "flacon_core=info,flacon_gui=info".into()),
-        )
-        .init();
+    init_logging(&Config::default_path());
+    tracing::info!(version = flacon_core::VERSION, "FlaCon started");
 
     tauri::Builder::default()
         // Opening the app again (Start menu, launcher) brings back the running one; must be first
