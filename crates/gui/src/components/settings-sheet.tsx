@@ -114,10 +114,8 @@ export function SettingsSheet({
             </Select>
           </Field>
 
-          <div className="grid gap-0 border-t">
-            {locked && (
-              <p className="pt-2.5 text-[11.5px] text-faint">{t("settings.locked")}</p>
-            )}
+          <Section title={t("settings.network")}>
+            {locked && <p className="pb-1 text-[11.5px] text-faint">{t("settings.locked")}</p>}
             {/* Re-keyed on open so the field starts from the saved port */}
             <PortField key={`${port}-${open}`} port={port} locked={locked} onCommit={onPortChange} />
             <Field orientation="horizontal" data-disabled={locked} className="border-t py-2.5">
@@ -132,37 +130,32 @@ export function SettingsSheet({
                 onCheckedChange={(on) => void onBypassChange(on)}
               />
             </Field>
-            <Field orientation="horizontal" className="border-t py-2.5">
-              <FieldContent>
-                <FieldLabel htmlFor="autostart">{t("settings.launch")}</FieldLabel>
-                {platform === "mac" && (
-                  <FieldDescription className="text-[11.5px]">{t("settings.launchHint")}</FieldDescription>
-                )}
-              </FieldContent>
-              <Switch id="autostart" checked={autostart} onCheckedChange={toggleAutostart} />
-            </Field>
-            <Field orientation="horizontal" className="border-t py-2.5">
-              <FieldLabel htmlFor="auto-accelerate">{t("settings.autoStart")}</FieldLabel>
-              <Switch
-                id="auto-accelerate"
-                checked={prefs.autoStart}
-                onCheckedChange={(on) => setPref("autoStart", on)}
-              />
-            </Field>
-            <Field orientation="horizontal" className="border-t py-2.5">
-              <FieldContent>
-                <FieldLabel htmlFor="keep-running">{t("settings.keepRunning")}</FieldLabel>
-                <FieldDescription className="text-[11.5px]">
-                  {t(platform === "mac" ? "settings.keepRunningHintMac" : "settings.keepRunningHint")}
-                </FieldDescription>
-              </FieldContent>
-              <Switch
-                id="keep-running"
-                checked={!prefs.closeQuits}
-                onCheckedChange={(on) => setPref("closeQuits", !on)}
-              />
-            </Field>
-          </div>
+          </Section>
+
+          <Section title={t("settings.general")}>
+            <SwitchRow
+              id="autostart"
+              label={t("settings.launch")}
+              hint={t(platform === "mac" ? "settings.launchHintMac" : "settings.launchHint")}
+              checked={autostart}
+              onChange={(on) => void toggleAutostart(on)}
+              first
+            />
+            <SwitchRow
+              id="auto-accelerate"
+              label={t("settings.autoStart")}
+              hint={t("settings.autoStartHint")}
+              checked={prefs.autoStart}
+              onChange={(on) => setPref("autoStart", on)}
+            />
+            <SwitchRow
+              id="keep-running"
+              label={t("settings.keepRunning")}
+              hint={t(platform === "mac" ? "settings.keepRunningHintMac" : "settings.keepRunningHint")}
+              checked={!prefs.closeQuits}
+              onChange={(on) => setPref("closeQuits", !on)}
+            />
+          </Section>
         </FieldGroup>
       </SheetContent>
     </Sheet>
@@ -216,6 +209,45 @@ function PortField({
         onBlur={commit}
         onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
       />
+    </Field>
+  )
+}
+
+/** A titled group of settings, its rows divided by rules. */
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  const id = React.useId()
+  return (
+    <div role="group" aria-labelledby={id} className="grid">
+      <p id={id} className="pb-1 text-xs font-medium text-faint">
+        {title}
+      </p>
+      {children}
+    </div>
+  )
+}
+
+function SwitchRow({
+  id,
+  label,
+  hint,
+  checked,
+  onChange,
+  first = false,
+}: {
+  id: string
+  label: string
+  hint: string
+  checked: boolean
+  onChange: (on: boolean) => void
+  first?: boolean
+}) {
+  return (
+    <Field orientation="horizontal" className={first ? "py-2.5" : "border-t py-2.5"}>
+      <FieldContent>
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <FieldDescription className="text-[11.5px]">{hint}</FieldDescription>
+      </FieldContent>
+      <Switch id={id} checked={checked} onCheckedChange={onChange} />
     </Field>
   )
 }

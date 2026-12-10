@@ -9,8 +9,8 @@ import * as React from "react"
 
 import { api, inTauri } from "@/lib/api"
 
-/** Never shorter than this, so the settings sheet always fits. */
-const MIN_HEIGHT = 560
+/** Never shorter than this, so the settings sheet always fits (it is about 593 px tall). */
+const MIN_HEIGHT = 600
 /** Gap kept between the window and the screen edges (Dock, taskbar, menu bar). */
 const MARGIN = 8
 /** The window is not resizable, so its width is fixed (keep in sync with tauri.conf.json). */
