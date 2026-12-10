@@ -21,7 +21,7 @@
     "updater:default",
     "process:allow-restart",
     "opener:allow-open-url",
-    "dialog:allow-ask",
+    "dialog:allow-message",
     "core:window:allow-destroy",
     "core:window:allow-hide",
     "core:window:allow-minimize",
