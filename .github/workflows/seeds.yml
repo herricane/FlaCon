@@ -2,7 +2,9 @@ name: Seeds
 
 # Refreshes data/seeds.json (known CDN node IPs per group, compiled into FlaCon) once a week by
 # running multi-region discovery, and commits it to main so the next release ships fresh seeds.
-# Running apps are unaffected: they never fetch seeds at runtime.
+# Then it redeploys the website, which publishes the seeds to installed apps through the signed
+# remote configuration (a commit pushed with GITHUB_TOKEN doesn't trigger other workflows, so the
+# deploy is dispatched explicitly). Apps pick them up the next time acceleration starts.
 on:
   schedule:
     - cron: "0 3 * * 1" # Mondays 03:00 UTC
@@ -16,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write # dispatch the website deploy
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
@@ -56,3 +59,6 @@ jobs:
           git add data/seeds.json
           git commit -m "chore(data): refresh seeds"
           git push
+          gh workflow run website.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

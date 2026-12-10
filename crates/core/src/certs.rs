@@ -1,5 +1,9 @@
 //! Bundled CA certificates (PEM), used to verify CDN certificates issued by vendors' private CAs.
 
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+use std::sync::RwLock;
+
 /// Nintendo's private root CA, which issues the Switch CDN certificates (*.hac.lp1.d4c.nintendo.net etc.).
 /// SHA-256 fingerprint: 58:05:4C:AA:85:DA:74:B2:B9:F3:40:7B:17:BB:84:28:04:0E:46:A9:15:9A:1A:FB:9F:58:CA:DA:C2:76:42:C0
 const NINTENDO_CLASS2_G3: &str = include_str!("../../../data/certs/nintendo-class2-g3.pem");
@@ -22,6 +26,30 @@ pub fn builtin_pem(name: &str) -> Option<&'static str> {
         .iter()
         .find(|(n, _)| *n == name)
         .map(|(_, pem)| *pem)
+}
+
+/// CAs delivered by the signed remote configuration (see [`crate::remote`]), by name.
+static EXTRA: RwLock<BTreeMap<String, String>> = RwLock::new(BTreeMap::new());
+
+/// Makes a CA from the remote configuration available under `name`. A bundled CA of the same
+/// name keeps precedence.
+pub fn register(name: &str, pem: &str) {
+    EXTRA
+        .write()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(name.to_owned(), pem.to_owned());
+}
+
+/// Looks up a CA's PEM by name: bundled first, then ones from the remote configuration.
+pub fn pem(name: &str) -> Option<Cow<'static, str>> {
+    builtin_pem(name).map(Cow::Borrowed).or_else(|| {
+        EXTRA
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(name)
+            .cloned()
+            .map(Cow::Owned)
+    })
 }
 
 #[cfg(test)]

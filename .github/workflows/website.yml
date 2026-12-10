@@ -2,12 +2,14 @@ name: Website
 
 # Deploys website/ to Cloudflare Pages (https://flacon.top), with the latest release's desktop
 # installers copied into /dl/ so visitors in mainland China don't need to reach GitHub, and the
-# in-app updater's manifest at /update/latest.json.
-# Runs when the site changes, after each published release, or by hand.
+# in-app updater's manifest at /update/latest.json, and the signed remote configuration (catalog,
+# seeds, CAs from data/) at /config/v1.json.
+# Runs when the site or data/ changes, after each published release, after the weekly seed
+# refresh (which dispatches it), or by hand.
 on:
   push:
     branches: [main]
-    paths: ["website/**", ".github/workflows/website.yml"]
+    paths: ["website/**", "data/**", ".github/scripts/config_bundle.py", ".github/workflows/website.yml"]
   workflow_run:
     workflows: [Release]
     types: [completed]
@@ -30,6 +32,8 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the remote configuration is dated by the last commit touching data/
 
       - name: Assemble the site with the latest release
         run: |
@@ -74,6 +78,22 @@ jobs:
               json.dump(manifest, f, indent=2)
           print(open("site/update/latest.json").read())
           EOF
+
+      - name: Remote configuration
+        # Signed with the updater key; apps verify it before use and keep their built-in data
+        # otherwise. Without the key, nothing is published (apps keep what they have).
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not set; not publishing config/v1.json"
+            exit 0
+          fi
+          generated=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd -- data/)
+          python3 .github/scripts/config_bundle.py site/config/v1.json "$generated"
+          npx --yes @tauri-apps/cli@2.13 signer sign site/config/v1.json > /dev/null
+          ls -l site/config
 
       - name: Version the asset URLs
         # flacon.top's zone caches .js and .css for hours whatever Pages sends, and a stale

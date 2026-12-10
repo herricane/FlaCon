@@ -205,6 +205,29 @@ async fn start(state: State<'_, AppState>) -> CmdResult<Status> {
     Ok(status_of(session.as_ref(), port))
 }
 
+/// Keeps the remote configuration (catalog, seeds) fresh: at launch, then every 6 hours. A new
+/// one takes effect the next time acceleration starts.
+fn spawn_remote_refresh(config_path: &Path) {
+    let Ok(config) = Config::load(config_path, false) else {
+        return;
+    };
+    let Some(dir) = config.dir.filter(|_| config.remote_config) else {
+        return;
+    };
+    tauri::async_runtime::spawn(async move {
+        loop {
+            match flacon_core::remote::refresh(&dir, std::time::Duration::from_secs(30)).await {
+                Ok(Some(generated)) => {
+                    tracing::info!(%generated, "updated the remote configuration")
+                }
+                Ok(None) => tracing::debug!("the remote configuration is up to date"),
+                Err(e) => tracing::info!("could not fetch the remote configuration: {e:#}"),
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(6 * 3600)).await;
+        }
+    });
+}
+
 const QUIT_MENU_ID: &str = "quit";
 
 /// Quits, or while accelerating lets the UI ask first.
@@ -295,6 +318,7 @@ pub fn run() {
             });
             // The window starts hidden; the frontend shows it once it has sized it to the content
             // (fit-window.ts). Should that never happen, show it anyway.
+            spawn_remote_refresh(&app.state::<AppState>().config_path);
             let handle = app.handle().clone();
             let start_hidden = app.state::<AppState>().start_hidden;
             std::thread::spawn(move || {

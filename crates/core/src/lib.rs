@@ -15,6 +15,7 @@ pub mod net;
 pub mod netenv;
 pub mod prober;
 pub mod proxy;
+pub mod remote;
 pub mod seeds;
 pub mod selector;
 pub mod session;

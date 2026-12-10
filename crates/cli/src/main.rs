@@ -186,6 +186,7 @@ async fn dispatch(cli: Cli) -> Result<()> {
 
     match command {
         Command::Run(args) => {
+            refresh_remote(&config).await;
             args.platform.apply(&mut config);
             if let Some(port) = args.port {
                 config.listen.set_port(port);
@@ -204,6 +205,8 @@ async fn dispatch(cli: Cli) -> Result<()> {
             groups,
             write_seeds,
         } => {
+            // Discovery writes seeds for the catalog in data/, so it never uses the remote copy
+            config.remote_config = false;
             platform.apply(&mut config);
             discover::run(&config, &groups, write_seeds.as_deref()).await
         }
@@ -214,6 +217,19 @@ async fn dispatch(cli: Cli) -> Result<()> {
             status::run(&config, json).await
         }
         Command::Config(_) => unreachable!("handled above"),
+    }
+}
+
+/// Fetches the remote configuration (catalog, seeds) before accelerating, briefly: a slow or
+/// unreachable website just means the cached or built-in data is used.
+async fn refresh_remote(config: &Config) {
+    let Some(dir) = config.dir.as_deref().filter(|_| config.remote_config) else {
+        return;
+    };
+    match flacon_core::remote::refresh(dir, std::time::Duration::from_secs(5)).await {
+        Ok(Some(generated)) => tracing::info!(%generated, "updated the remote configuration"),
+        Ok(None) => tracing::debug!("the remote configuration is up to date"),
+        Err(e) => tracing::debug!("could not fetch the remote configuration: {e:#}"),
     }
 }
 

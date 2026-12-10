@@ -20,8 +20,7 @@ pub fn client_config(tls_ca: Option<&str>) -> Result<Arc<ClientConfig>> {
     let mut roots = RootCertStore::empty();
     match tls_ca {
         Some(name) => {
-            let pem =
-                certs::builtin_pem(name).with_context(|| format!("unknown bundled CA {name:?}"))?;
+            let pem = certs::pem(name).with_context(|| format!("unknown CA {name:?}"))?;
             let mut added = 0;
             for cert in CertificateDer::pem_slice_iter(pem.as_bytes()) {
                 let cert = cert.with_context(|| format!("failed to parse bundled CA {name:?}"))?;

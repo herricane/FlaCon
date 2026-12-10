@@ -35,6 +35,12 @@ pub struct Config {
     pub probe: ProbeConfig,
     pub discovery: DiscoveryConfig,
     pub network: NetworkConfig,
+    /// Use the remote configuration (see [`crate::remote`]) when the catalog or seeds aren't
+    /// custom files. Off in debug builds, so edits to `data/` take effect while developing.
+    pub remote_config: bool,
+    /// The config file's directory, where the remote configuration is cached. Set by [`Config::load`].
+    #[serde(skip)]
+    pub dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -88,6 +94,8 @@ impl Default for Config {
             platforms: vec!["switch".into()],
             catalog: None,
             seeds: None,
+            remote_config: !cfg!(debug_assertions),
+            dir: None,
             domain_log: Some(PathBuf::from(DEFAULT_DOMAIN_LOG)),
             probe: ProbeConfig::default(),
             discovery: DiscoveryConfig::default(),
@@ -154,6 +162,7 @@ impl Config {
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
         let base = std::path::absolute(base).unwrap_or_else(|_| base.to_owned());
+        cfg.dir = Some(base.clone());
         for p in [&mut cfg.catalog, &mut cfg.seeds, &mut cfg.domain_log]
             .into_iter()
             .flatten()
@@ -209,8 +218,19 @@ impl Config {
         match &self.catalog {
             Some(path) => Catalog::from_toml(&read(path)?)
                 .with_context(|| format!("invalid catalog {}", path.display())),
-            None => Catalog::builtin(),
+            None => match self.remote() {
+                Some(r) => Ok(r.catalog),
+                None => Catalog::builtin(),
+            },
         }
+    }
+
+    /// The cached remote configuration, if enabled and valid.
+    pub fn remote(&self) -> Option<crate::remote::Remote> {
+        let dir = self.dir.as_deref().filter(|_| self.remote_config)?;
+        let r = crate::remote::load_cached(dir)?;
+        tracing::debug!(generated = %r.generated, "using the remote configuration");
+        Some(r)
     }
 
     /// Loads the seeds (custom file or built-in).
@@ -218,7 +238,10 @@ impl Config {
         match &self.seeds {
             Some(path) => Seeds::from_json(&read(path)?)
                 .with_context(|| format!("invalid seeds file {}", path.display())),
-            None => Seeds::builtin(),
+            None => match self.remote() {
+                Some(r) => Ok(r.seeds),
+                None => Seeds::builtin(),
+            },
         }
     }
 }

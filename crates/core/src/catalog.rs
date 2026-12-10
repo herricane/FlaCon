@@ -219,8 +219,8 @@ impl Group {
             if g.scheme == Scheme::Http {
                 bail!("{}: an http group cannot set tls_ca", ctx());
             }
-            if certs::builtin_pem(ca).is_none() {
-                bail!("{}: unknown bundled CA {ca:?}", ctx());
+            if certs::pem(ca).is_none() {
+                bail!("{}: unknown CA {ca:?}", ctx());
             }
         }
         Ok(Group {

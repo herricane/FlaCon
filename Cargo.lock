@@ -1172,9 +1172,11 @@ name = "flacon-core"
 version = "0.1.0-alpha.9"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "dirs 6.0.0",
  "httparse",
  "if-addrs",
+ "minisign-verify",
  "rustls",
  "serde",
  "serde_json",

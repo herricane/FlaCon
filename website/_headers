@@ -5,3 +5,7 @@
 /update/*
   Access-Control-Allow-Origin: *
   Cache-Control: no-cache
+
+# The app's signed remote configuration: always fetch the current one.
+/config/*
+  Cache-Control: no-cache
