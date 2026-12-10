@@ -102,8 +102,18 @@ Some settings take effect only when acceleration starts, so they are locked from
 - **How it looks:**
   - Locked controls are disabled and dimmed.
   - The settings sheet shows a faint line: "Stop acceleration to change the port or the proxy-software setting".
-- **Unaffected:** theme, language and open-at-login can change at any time.
+- **Unaffected:** theme, language and the General switches (open at login, auto-accelerate, run in background, hide Dock icon) can change at any time.
 - **Engine note:** `netenv::install` currently uses a `OnceLock`, so the bypass decision can be set only once per process. The GUI needs it to be re-installable on each start.
+
+## Menu bar / tray panel
+
+A second, smaller window (300 × 380) opened from the menu bar / tray icon (`src/mini-panel.tsx`, window label `mini`).
+
+- **Contents, top to bottom:** "FlaCon" and the selected platform; the ring in its compact size (184 px: same drawing, smaller speed digits, no "click to stop" hint); the status line; the server and port (no copy button: they are typed on the console by hand); "Open FlaCon" and "Quit".
+- **Quit uses an exit icon**, not the power symbol, which already means "start" in the ring above.
+- **macOS:** borderless, translucent popover material with 12 px corners, just below the icon. **Windows:** borderless with the system shadow, above the taskbar icon. Linux trays only show menus, so there is no panel.
+- **Hides** when it loses focus, on Esc, and when the icon is right-clicked (the menu opens instead).
+- **Icon:** the app icon's open ring, as a template image on macOS. Off: a dashed ring. On: about three quarters solid from 12 o'clock, the rest still dashed. Windows / Linux: grey when off, teal when on.
 
 ## Components (shadcn/ui unless noted)
 

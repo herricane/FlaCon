@@ -11,6 +11,8 @@ import type { RingState } from "@/components/power-ring"
 
 const TAU = Math.PI * 2
 const START = -Math.PI / 2
+/** The arc is drawn in this coordinate space and scaled to the canvas size. */
+const BOX = 248
 const CENTER = 124
 const RADIUS = 112
 const WIDTH = 6
@@ -146,8 +148,9 @@ export function FlowArc({
       // Colours flow faster as the rate (and so the arc) grows
       if (!reducedMotion.matches) a.flow = (a.flow + dt * (0.06 + 0.5 * target.current)) % 1
 
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      ctx.clearRect(0, 0, size, size)
+      const k = (dpr * size) / BOX
+      ctx.setTransform(k, 0, 0, k, 0, 0)
+      ctx.clearRect(0, 0, BOX, BOX)
       if (state === "probing") drawComet(ctx, a.spin, palette)
       else if (a.frac > 0.002) drawFlow(ctx, a.frac, a.flow, palette)
       else if (state === "off") {

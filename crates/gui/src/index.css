@@ -142,6 +142,10 @@
     -webkit-user-select: none;
     cursor: default;
   }
+  /* The macOS tray panel: the window's own translucent material shows through */
+  html.translucent body {
+    background: transparent;
+  }
   /* The app reads like a native window, not a web page */
   input, textarea, [data-selectable] {
     user-select: text;

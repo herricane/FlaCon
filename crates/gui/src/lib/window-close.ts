@@ -1,5 +1,5 @@
-// What closing the window does. By default the app keeps running: on macOS the window hides and
-// the Dock icon brings it back; on Windows and Linux, which have no tray icon yet, it minimizes.
+// What closing the window does. By default the app keeps running: the window hides, and the menu
+// bar / tray icon (or, on macOS, the Dock icon) brings it back.
 // With "closeQuits" set, closing quits, and while accelerating the system's own alert asks first;
 // acceleration stops before the app exits. Quit / Cmd+Q in the macOS menu always asks while
 // accelerating (the backend sends "quit-requested").
@@ -11,7 +11,6 @@ import * as React from "react"
 import { useTranslation } from "react-i18next"
 
 import { api, inTauri } from "@/lib/api"
-import { platform } from "@/lib/platform"
 import { getPrefs } from "@/lib/prefs"
 
 export function useWindowClose(accelerating: boolean) {
@@ -51,7 +50,7 @@ export function useWindowClose(accelerating: boolean) {
     const unClose = win.onCloseRequested(async (e) => {
       if (!getPrefs().closeQuits) {
         e.preventDefault()
-        await (platform === "mac" ? win.hide() : win.minimize()).catch(() => {})
+        await win.hide().catch(() => {})
         return
       }
       if (!accelRef.current) return

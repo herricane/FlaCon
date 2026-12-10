@@ -3,6 +3,8 @@
 
 import { getVersion } from "@tauri-apps/api/app"
 import { invoke } from "@tauri-apps/api/core"
+import { listen } from "@tauri-apps/api/event"
+import { getCurrentWindow } from "@tauri-apps/api/window"
 
 export type Platform = "switch" | "ps" | "all"
 
@@ -49,6 +51,37 @@ export function isCmdError(e: unknown): e is CmdError {
 
 export const inTauri = "__TAURI_INTERNALS__" in window
 
+/**
+ * Which window this is: the main window, or the small panel opened from the menu bar / tray icon.
+ * In a plain browser, `?view=mini` shows the panel.
+ */
+export const view: "main" | "mini" = (
+  inTauri ? getCurrentWindow().label === "mini" : new URLSearchParams(location.search).get("view") === "mini"
+)
+  ? "mini"
+  : "main"
+
+/** Menu texts for the menu bar / tray icon, in the UI language. */
+export interface TrayLabels {
+  open: string
+  start: string
+  stop: string
+  quit: string
+  /** Tooltip while accelerating. */
+  on: string
+}
+
+/**
+ * Backend events: "status-changed" (acceleration started or stopped, from any window or the tray
+ * menu), "start-failed" (a start from the tray menu failed; payload is the CmdError),
+ * "panel-shown" (the tray panel opened). Returns the unsubscribe function.
+ */
+export function onBackend<T = unknown>(event: string, handler: (payload: T) => void): () => void {
+  if (!inTauri) return () => {}
+  const un = listen<T>(event, (e) => handler(e.payload))
+  return () => void un.then((f) => f())
+}
+
 export interface Api {
   settings(): Promise<Settings>
   setPlatform(platform: Platform): Promise<void>
@@ -62,8 +95,16 @@ export interface Api {
   stop(): Promise<void>
   /** Stops acceleration, then quits the app. */
   quit(): Promise<void>
-  /** Whether the window should stay hidden at launch (opened at login on macOS). */
+  /** Whether the window should stay hidden at launch (opened at login). */
   startHidden(): Promise<boolean>
+  /** Shows the main window (from the tray panel). */
+  openMain(): Promise<void>
+  /** Quits; while accelerating the main window asks first. */
+  quitApp(): Promise<void>
+  setTrayLabels(labels: TrayLabels): Promise<void>
+  /** macOS: menu bar icon only, no Dock icon. */
+  hideDock(): Promise<boolean>
+  setHideDock(on: boolean): Promise<void>
 }
 
 const tauriApi: Api = {
@@ -78,6 +119,11 @@ const tauriApi: Api = {
   stop: () => invoke("stop"),
   quit: () => invoke("quit"),
   startHidden: () => invoke("start_hidden"),
+  openMain: () => invoke("open_main"),
+  quitApp: () => invoke("quit_app"),
+  setTrayLabels: (labels) => invoke("set_tray_labels", { labels }),
+  hideDock: () => invoke("hide_dock"),
+  setHideDock: (on) => invoke("set_hide_dock", { on }),
 }
 
 // ---- Simulated backend (browser only) ----
@@ -102,6 +148,7 @@ function mockApi(): Api {
   let rate = 0
   let peak = 0
   let last = 0
+  let hideDock = false
 
   const snapshot = (): Snapshot => {
     const now = performance.now()
@@ -155,6 +202,11 @@ function mockApi(): Api {
     stop: async () => void (startedAt = 0),
     quit: async () => void (startedAt = 0),
     startHidden: async () => false,
+    openMain: async () => {},
+    quitApp: async () => {},
+    setTrayLabels: async () => {},
+    hideDock: async () => hideDock,
+    setHideDock: async (on) => void (hideDock = on),
   }
 }
 

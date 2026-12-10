@@ -9,6 +9,7 @@
     "beforeBuildCommand": "pnpm build"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
         "label": "main",
@@ -46,6 +47,11 @@
     "copyright": "Copyright (c) 2026 herricane. MIT License.",
     "macOS": {
       "signingIdentity": "-"
+    },
+    "linux": {
+      "deb": {
+        "depends": ["libayatana-appindicator3-1"]
+      }
     },
     "windows": {
       "nsis": {

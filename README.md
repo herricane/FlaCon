@@ -48,6 +48,8 @@ Prefer a terminal? See [Command line](#command-line).
 
 Below the ring, **Console setup** shows the **Server** and **Port** to enter on your console, with a **Copy** button.
 
+Closing the window doesn't stop acceleration: FlaCon keeps running in the menu bar (macOS) or the notification area (Windows, Linux). Click its icon for a small panel with the ring and the address; right-click it to open the window, start or stop, or quit. **Settings → General** can make closing the window quit instead, and on macOS hide the Dock icon.
+
 ### 3. Point your console at FlaCon
 
 Use the Server and Port from the app. **How to set up my console** in the app shows these same steps with your values filled in.
@@ -65,7 +67,7 @@ Now download as usual on the console.
 
 ### 4. Stop
 
-Click the ring again, then **turn the console's proxy setting back off**.
+Click the ring again (or use the menu bar / tray icon), then **turn the console's proxy setting back off**.
 
 ## Safety and privacy
 

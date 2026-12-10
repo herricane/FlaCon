@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils"
 export type RingState = "off" | "probing" | "on"
 
 const SIZE = 248
+/** The menu bar / tray panel's smaller ring. */
+const COMPACT_SIZE = 184
 const R = 112
 /** Full ring = 125 MB/s (1 Gbps), square-root scale so everyday speeds still move it. */
 const FULL_MBPS = 125
@@ -32,13 +34,17 @@ export function PowerRing({
   state,
   mbps,
   onToggle,
+  compact = false,
 }: {
   state: RingState
   /** Download rate in MB/s (only shown when on). */
   mbps: number
   onToggle: () => void
+  /** Smaller, for the menu bar / tray panel: same drawing, tighter type, no "click to stop". */
+  compact?: boolean
 }) {
   const { t } = useTranslation()
+  const size = compact ? COMPACT_SIZE : SIZE
   const moving = mbps > 0.05
   const frac = state === "on" ? Math.max(0.02, Math.min(1, Math.sqrt(mbps / FULL_MBPS))) : 0
 
@@ -49,7 +55,7 @@ export function PowerRing({
       aria-pressed={state !== "off"}
       aria-label={state === "off" ? t("ring.startLabel") : t("ring.stopLabel")}
       className="group relative rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      style={{ width: SIZE, height: SIZE }}
+      style={{ width: size, height: size }}
     >
       <svg
         viewBox="0 0 248 248"
@@ -63,14 +69,15 @@ export function PowerRing({
         </g>
         <circle cx="124" cy="124" r={R} fill="none" strokeWidth="6" style={{ stroke: "var(--ring-track)" }} />
       </svg>
-      <FlowArc state={state} fraction={frac} size={SIZE} />
+      <FlowArc state={state} fraction={frac} size={size} />
 
       <span
         className={cn(
-          "absolute inset-[18px] grid place-items-center rounded-full transition-[box-shadow,transform] duration-500",
+          "absolute grid place-items-center rounded-full transition-[box-shadow,transform] duration-500",
           "group-hover:scale-[1.01] group-active:scale-[0.985]",
         )}
         style={{
+          inset: (18 * size) / SIZE,
           background: state === "on" ? "var(--ring-face-on)" : "var(--ring-face)",
           boxShadow:
             state === "on"
@@ -94,7 +101,10 @@ export function PowerRing({
                   minimumFractionDigits: mbps >= 100 ? 0 : 1,
                   maximumFractionDigits: mbps >= 100 ? 0 : 1,
                 }}
-                className="font-mono text-[46px] leading-none font-semibold tracking-tight tabular-nums"
+                className={cn(
+                  "font-mono leading-none font-semibold tracking-tight tabular-nums",
+                  compact ? "text-[34px]" : "text-[46px]",
+                )}
               />
               <span className="text-sm text-muted-foreground">MB/s</span>
             </span>
@@ -102,14 +112,15 @@ export function PowerRing({
               <i className="size-1.5 animate-pulse rounded-full bg-current shadow-[0_0_8px_currentColor]" />
               {moving ? t("ring.accelerating") : t("ring.idle")}
             </span>
-            <span className="mt-0.5 text-[11px] text-faint">{t("ring.stop")}</span>
+            {!compact && <span className="mt-0.5 text-[11px] text-faint">{t("ring.stop")}</span>}
           </span>
         ) : (
           <span className="grid justify-items-center gap-1">
             <PowerIcon
               strokeWidth={1.7}
               className={cn(
-                "size-[54px] transition-colors",
+                "transition-colors",
+                compact ? "size-10" : "size-[54px]",
                 state === "probing" ? "text-brand" : "text-faint group-hover:text-brand",
               )}
             />

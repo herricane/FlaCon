@@ -83,14 +83,24 @@ const en = {
     network: "Network",
     general: "General",
     launch: "Open at login",
-    launchHintMac: "Opens in the background, without a window",
-    launchHint: "Opens FlaCon when you sign in",
+    launchHintMac: "Opens in the menu bar, without a window",
+    launchHint: "Opens in the notification area, without a window",
     autoStart: "Auto-accelerate",
     autoStartHint: "Starts accelerating when FlaCon opens",
     keepRunning: "Run in background",
-    keepRunningHintMac: "Keeps accelerating; reopen it from the Dock",
-    keepRunningHint: "Closing the window minimizes it and keeps accelerating",
+    keepRunningHintMac: "Keeps accelerating; reopen it from the menu bar",
+    keepRunningHint: "Keeps accelerating; reopen it from the tray icon",
+    hideDock: "Hide Dock icon",
+    hideDockHint: "Show FlaCon in the menu bar only",
     locked: "Stop acceleration to change the port or the proxy-software setting",
+  },
+  tray: {
+    open: "Open FlaCon",
+    start: "Start accelerating",
+    stop: "Stop accelerating",
+    quit: "Quit FlaCon",
+    quitShort: "Quit",
+    on: "FlaCon: accelerating",
   },
   quit: {
     title: "Quit FlaCon?",
@@ -191,14 +201,24 @@ const zhHans: Strings = {
     network: "网络",
     general: "通用",
     launch: "开机启动",
-    launchHintMac: "登录后在后台打开，不弹出窗口",
-    launchHint: "登录系统后自动打开 FlaCon",
+    launchHintMac: "登录后在菜单栏打开，不弹出窗口",
+    launchHint: "登录后在通知区域打开，不弹出窗口",
     autoStart: "自动加速",
     autoStartHint: "打开后自动开始加速",
     keepRunning: "后台运行",
-    keepRunningHintMac: "关闭窗口后继续加速，点击程序坞图标重新打开",
-    keepRunningHint: "关闭窗口后最小化，继续加速",
+    keepRunningHintMac: "关闭窗口后继续加速，可从菜单栏图标重新打开",
+    keepRunningHint: "关闭窗口后继续加速，可从托盘图标重新打开",
+    hideDock: "隐藏程序坞图标",
+    hideDockHint: "只在菜单栏显示 FlaCon",
     locked: "停止加速后才能修改端口和绕开代理软件的设置",
+  },
+  tray: {
+    open: "打开 FlaCon",
+    start: "开始加速",
+    stop: "停止加速",
+    quit: "退出 FlaCon",
+    quitShort: "退出",
+    on: "FlaCon：加速中",
   },
   quit: {
     title: "要退出 FlaCon 吗？",
@@ -235,6 +255,11 @@ export function storedLangChoice(): LangChoice {
     // Storage unavailable: fall back to the system language
   }
   return "auto"
+}
+
+/** Re-applies the saved choice (another window may have changed it). */
+export function applyStoredLanguage() {
+  applyLanguage(storedLangChoice())
 }
 
 export function setLangChoice(choice: LangChoice) {

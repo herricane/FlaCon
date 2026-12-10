@@ -4,6 +4,8 @@
 //! platforms and TUN bypass take effect when acceleration starts, so they can't be changed while a
 //! session runs.
 
+mod tray;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -11,7 +13,7 @@ use flacon_core::config::Config;
 use flacon_core::config_file::ConfigFile;
 use flacon_core::netenv;
 use flacon_core::session::{ListenError, Session, Snapshot};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 use tokio::sync::Mutex;
 
@@ -20,7 +22,7 @@ struct AppState {
     session: Mutex<Option<Session>>,
     /// Set once the user has agreed to quit, so the exit that follows isn't questioned again.
     quitting: AtomicBool,
-    /// Started at login on macOS: stay in the Dock without showing the window.
+    /// Started at login: stay in the menu bar / tray (and the Dock) without showing the window.
     start_hidden: bool,
 }
 
@@ -35,7 +37,7 @@ impl AppState {
 }
 
 /// An error the UI can show in the user's language: `code` selects the message, `detail` is for logs.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 struct CmdError {
     code: &'static str,
     detail: String,
@@ -185,8 +187,8 @@ async fn status(state: State<'_, AppState>) -> CmdResult<Status> {
     Ok(status_of(session.as_ref(), port))
 }
 
-#[tauri::command]
-async fn start(state: State<'_, AppState>) -> CmdResult<Status> {
+/// Starts acceleration (from the main window, the panel or the tray menu) and tells every window.
+async fn start_session(app: &AppHandle, state: &AppState) -> CmdResult<Status> {
     let mut session = state.session.lock().await;
     if session.is_none() {
         let config = load_config(&state.config_path)?;
@@ -200,9 +202,32 @@ async fn start(state: State<'_, AppState>) -> CmdResult<Status> {
         })?;
         tracing::info!(listen = %s.local_addr(), "acceleration started");
         *session = Some(s);
+        tray::set_running(app, true);
+        let _ = app.emit("status-changed", ());
     }
     let port = session.as_ref().map_or(0, |s| s.local_addr().port());
     Ok(status_of(session.as_ref(), port))
+}
+
+async fn stop_session(app: &AppHandle, state: &AppState) {
+    let session = state.session.lock().await.take();
+    if let Some(s) = session {
+        s.stop().await;
+        tracing::info!("acceleration stopped");
+        tray::set_running(app, false);
+        let _ = app.emit("status-changed", ());
+    }
+}
+
+#[tauri::command]
+async fn start(app: AppHandle, state: State<'_, AppState>) -> CmdResult<Status> {
+    start_session(&app, &state).await
+}
+
+#[tauri::command]
+async fn stop(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
+    stop_session(&app, &state).await;
+    Ok(())
 }
 
 /// Keeps the remote configuration (catalog, seeds) fresh: at launch, then every 6 hours. A new
@@ -257,7 +282,75 @@ fn macos_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     Ok(menu)
 }
 
-/// Whether to keep the window hidden at launch (opened at login on macOS).
+/// Brings the main window back (tray menu, panel, Dock icon, opening the app a second time).
+fn show_main(app: &AppHandle) {
+    tray::hide_panel(app);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+#[tauri::command]
+fn open_main(app: AppHandle) {
+    show_main(&app);
+}
+
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    tray::hide_panel(&app);
+    request_quit(&app);
+}
+
+#[tauri::command]
+fn set_tray_labels(app: AppHandle, labels: tray::Labels) {
+    tray::set_labels(&app, labels);
+}
+
+/// Desktop-app preferences the backend needs before the frontend loads, kept next to flacon.toml.
+#[derive(Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+struct GuiPrefs {
+    /// macOS: menu bar icon only, no Dock icon.
+    hide_dock: bool,
+}
+
+fn gui_prefs_path(config_path: &Path) -> PathBuf {
+    config_path.with_file_name("gui.json")
+}
+
+fn load_gui_prefs(config_path: &Path) -> GuiPrefs {
+    std::fs::read(gui_prefs_path(config_path))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn hide_dock(state: State<'_, AppState>) -> bool {
+    load_gui_prefs(&state.config_path).hide_dock
+}
+
+#[tauri::command]
+fn set_hide_dock(app: AppHandle, state: State<'_, AppState>, on: bool) -> CmdResult<()> {
+    let mut prefs = load_gui_prefs(&state.config_path);
+    prefs.hide_dock = on;
+    let path = gui_prefs_path(&state.config_path);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| CmdError::new("other", e))?;
+    }
+    let json = serde_json::to_vec_pretty(&prefs).map_err(|e| CmdError::new("other", e))?;
+    std::fs::write(&path, json).map_err(|e| CmdError::new("other", e))?;
+    #[cfg(target_os = "macos")]
+    app.set_dock_visibility(!on)
+        .map_err(|e| CmdError::new("other", e))?;
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+    Ok(())
+}
+
+/// Whether to keep the window hidden at launch (opened at login).
 #[tauri::command]
 fn start_hidden(state: State<'_, AppState>) -> bool {
     state.start_hidden
@@ -276,16 +369,6 @@ async fn quit(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
     Ok(())
 }
 
-#[tauri::command]
-async fn stop(state: State<'_, AppState>) -> CmdResult<()> {
-    let session = state.session.lock().await.take();
-    if let Some(s) = session {
-        s.stop().await;
-        tracing::info!("acceleration stopped");
-    }
-    Ok(())
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tracing_subscriber::fmt()
@@ -296,6 +379,10 @@ pub fn run() {
         .init();
 
     tauri::Builder::default()
+        // Opening the app again (Start menu, launcher) brings back the running one; must be first
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            show_main(app)
+        }))
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
@@ -308,14 +395,18 @@ pub fn run() {
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_menu(macos_menu(app.handle())?)?;
+            let config_path = Config::default_path();
+            #[cfg(target_os = "macos")]
+            if load_gui_prefs(&config_path).hide_dock {
+                app.set_dock_visibility(false);
+            }
             app.manage(AppState {
-                config_path: Config::default_path(),
+                config_path,
                 session: Mutex::new(None),
                 quitting: AtomicBool::new(false),
-                // Elsewhere a hidden window can't be found again until there's a tray icon
-                start_hidden: cfg!(target_os = "macos")
-                    && std::env::args().any(|a| a == AUTOSTART_ARG),
+                start_hidden: std::env::args().any(|a| a == AUTOSTART_ARG),
             });
+            tray::create(app.handle())?;
             // The window starts hidden; the frontend shows it once it has sized it to the content
             // (fit-window.ts). Should that never happen, show it anyway.
             spawn_remote_refresh(&app.state::<AppState>().config_path);
@@ -340,6 +431,7 @@ pub fn run() {
                 request_quit(app);
             }
         })
+        .on_window_event(tray::on_window_event)
         .invoke_handler(tauri::generate_handler![
             settings,
             set_platform,
@@ -350,7 +442,12 @@ pub fn run() {
             start,
             stop,
             quit,
-            start_hidden
+            start_hidden,
+            open_main,
+            quit_app,
+            set_tray_labels,
+            hide_dock,
+            set_hide_dock
         ])
         .build(tauri::generate_context!())
         .expect("error while building the FlaCon app")
@@ -371,12 +468,7 @@ pub fn run() {
                 RunEvent::Reopen {
                     has_visible_windows: false,
                     ..
-                } => {
-                    if let Some(window) = app.get_webview_window("main") {
-                        let _ = window.show();
-                        let _ = window.set_focus();
-                    }
-                }
+                } => show_main(app),
                 _ => {}
             }
         });

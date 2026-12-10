@@ -1,4 +1,4 @@
-// Settings sheet. Theme, language and open-at-login apply at once; the proxy port and the TUN
+// Settings sheet. Theme, language and the general switches apply at once; the proxy port and the TUN
 // bypass apply when acceleration starts, so they are locked while it runs.
 
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart"
@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { setLangChoice, storedLangChoice, type LangChoice } from "@/i18n"
-import { inTauri } from "@/lib/api"
+import { api, inTauri } from "@/lib/api"
 import { platform } from "@/lib/platform"
 import { setPref, usePrefs } from "@/lib/prefs"
 import { cn } from "@/lib/utils"
@@ -41,11 +41,23 @@ export function SettingsSheet({
   const { theme, setTheme } = useTheme()
   const [lang, setLang] = React.useState<LangChoice>(storedLangChoice)
   const [autostart, setAutostart] = React.useState(false)
+  const [hideDock, setHideDock] = React.useState(false)
   const prefs = usePrefs()
 
   React.useEffect(() => {
-    if (open && inTauri) void isEnabled().then(setAutostart).catch(() => {})
+    if (!open) return
+    if (inTauri) void isEnabled().then(setAutostart).catch(() => {})
+    if (platform === "mac") void api.hideDock().then(setHideDock).catch(() => {})
   }, [open])
+
+  const toggleHideDock = async (on: boolean) => {
+    setHideDock(on)
+    try {
+      await api.setHideDock(on)
+    } catch {
+      setHideDock(!on)
+    }
+  }
 
   const toggleAutostart = async (on: boolean) => {
     setAutostart(on)
@@ -156,6 +168,15 @@ export function SettingsSheet({
               checked={!prefs.closeQuits}
               onChange={(on) => setPref("closeQuits", !on)}
             />
+            {platform === "mac" && (
+              <SwitchRow
+                id="hide-dock"
+                label={t("settings.hideDock")}
+                hint={t("settings.hideDockHint")}
+                checked={hideDock}
+                onChange={(on) => void toggleHideDock(on)}
+              />
+            )}
           </Section>
         </FieldGroup>
       </SheetContent>

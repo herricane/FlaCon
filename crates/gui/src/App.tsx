@@ -10,7 +10,8 @@ import { Segmented } from "@/components/segmented"
 import { SettingsSheet } from "@/components/settings-sheet"
 import { UpdateButton } from "@/components/update-button"
 import { Button } from "@/components/ui/button"
-import { api, isCmdError, type Platform, type Settings, type Status } from "@/lib/api"
+import { api, isCmdError, onBackend, type Platform, type Settings, type Status } from "@/lib/api"
+import { errorMessage } from "@/lib/errors"
 import { toMBps } from "@/lib/format"
 import { useFitWindowHeight } from "@/lib/fit-window"
 import { platform } from "@/lib/platform"
@@ -24,7 +25,7 @@ const mac = platform === "mac"
 const POLL_MS = 500
 
 export function App() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [settings, setSettings] = React.useState<Settings | null>(null)
   const [status, setStatus] = React.useState<Status | null>(null)
   const [idleHost, setIdleHost] = React.useState<string | null>(null)
@@ -59,6 +60,38 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Started or stopped elsewhere (tray menu or panel), or a start from the tray menu failed
+  React.useEffect(() => {
+    const unStatus = onBackend("status-changed", () => {
+      void api
+        .status()
+        .then((st) => {
+          setStatus(st)
+          if (st.running) setError(null)
+          else void api.consoleHost().then(setIdleHost).catch(() => {})
+        })
+        .catch(() => {})
+    })
+    const unFailed = onBackend("start-failed", (e) => showErrorRef.current(e))
+    return () => {
+      unStatus()
+      unFailed()
+    }
+  }, [])
+
+  // The tray menu speaks the UI language
+  React.useEffect(() => {
+    void api
+      .setTrayLabels({
+        open: t("tray.open"),
+        start: t("tray.start"),
+        stop: t("tray.stop"),
+        quit: t("tray.quit"),
+        on: t("tray.on"),
+      })
+      .catch(() => {})
+  }, [t, i18n.language])
+
   React.useEffect(() => {
     if (!running) return
     const id = window.setInterval(() => {
@@ -68,17 +101,13 @@ export function App() {
   }, [running])
 
   function showError(e: unknown) {
-    const port = settings?.port ?? status?.port ?? 0
-    if (isCmdError(e)) {
-      setError(
-        e.code === "port_in_use" || e.code === "listen_failed"
-          ? t(`errors.${e.code}`, { port })
-          : t("errors.other", { detail: e.detail }),
-      )
-    } else {
-      setError(t("errors.other", { detail: String(e) }))
-    }
+    setError(errorMessage(t, e, settings?.port ?? status?.port ?? 0))
   }
+  // For listeners registered once
+  const showErrorRef = React.useRef(showError)
+  React.useEffect(() => {
+    showErrorRef.current = showError
+  })
 
   const toggle = async () => {
     setError(null)

@@ -25,10 +25,13 @@ tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 # Keep in step with the @tauri-apps/* npm packages (same major.minor)
-tauri = { version = "2.13", features = [] }
+tauri = { version = "2.13", features = ["tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-autostart = "2.7"
 tauri-plugin-clipboard-manager = "2.5"
 tauri-plugin-updater = "2.14"
 tauri-plugin-process = "2.4"
 tauri-plugin-opener = "2.7"
 tauri-plugin-dialog = "2.9"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2"
