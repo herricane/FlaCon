@@ -123,12 +123,14 @@ data/         platforms.toml（域名池）、seeds.json（种子 IP）
 | 2 | ECS 发现、吞吐测试、定时调度、滞回、故障切换、降级 | `discover` 列出多地区节点；模拟故障能自动切换 | ✅ |
 | 3 | PS 域名池（平台 ID `ps`）、明文 HTTP keep-alive、HTTP 组按建连测速；SOCKS5 上游挪到“与代理软件共存”高阶功能 | PS 真机实测 | 功能完成，真机待测 |
 | 4 | Tauri 桌面 GUI | Win/Mac 启停、实时状态 | macOS 已实测；Windows / Ubuntu 待测 |
-| 4.5 | 官网、自动更新、种子自动更新、菜单栏 / 托盘 | 见下面各节 | 官网 ✅、种子自动更新 ✅、自动更新已实现待发版验证，托盘待做 |
+| 4.5 | 官网、自动更新、种子自动更新、菜单栏 / 托盘 | 见下面各节 | 官网 ✅、种子自动更新 ✅、自动更新 ✅（alpha.6 → alpha.7 实测成功），菜单栏 / 托盘待做 |
 | 5 | uniffi + Android Compose（前台服务） | 真机联调 | 未开始 |
 | 6 | 远程配置 + 镜像、合规声明、安装包 | 正式版 GitHub Release | 未开始（不做签名公证，见「决定」） |
 
 ## 待测试（用户实测，2026-12-09 起）
 功能都已实现，只差真实环境验证：
+- [ ] **Switch 2 真机对比（alpha.9 起）**：alpha.7 实测发现 Switch 2 的游戏下载可能走 Akamai / Fastly / CloudFront 任一家，alpha.9 才全部支持。确认域名日志里下载域名属于 `switch2-*` 组，再做开 / 关对比。
+- [ ] **设置里的新开关（alpha.9 起）**：后台运行（关窗口后程序坞图标仍在、点击可恢复）、自动加速、开机启动（后台打开不弹窗）、加速中 Cmd+Q 的确认框。
 - [ ] **Switch 真机下载对比**：同一游戏开 / 关代理交替下载几次，记录用时（方法见 README「Help test FlaCon」）。结果用于官网和推广。
 - [ ] **PS4 / PS5 真机**：能否连上、下载是否走优选节点、域名日志里有没有漏掉的下载域名。
 - [ ] **Ubuntu `.deb`**：安装、启动；展开 / 收起「详细信息」时窗口高度能否跟着变（GTK 下不可调大小窗口的 `setSize` 没验证过）；主机能否连上。
@@ -141,7 +143,7 @@ data/         platforms.toml（域名池）、seeds.json（种子 IP）
 - 部署：`.github/workflows/website.yml` 在网站改动、每次发版后（或手动）运行，把最新版本的桌面安装包复制到 `/dl/` 并生成 `release.js`（版本、文件名、大小）。安装包都小于 Pages 单文件 25 MiB 的上限，所以不用 R2，下载也不依赖 GitHub。密钥：`CLOUDFLARE_API_TOKEN`（只需 Cloudflare Pages: Edit）、`CLOUDFLARE_ACCOUNT_ID`。
 - 访问统计：用 Cloudflare Web Analytics（不用 cookie，免费），在 Pages 项目里开启。只统计官网访问，与 App「不上报数据」无关。
 
-## 自动更新（已实现，待发版验证）
+## 自动更新（已上线，2026-12-09 实测 alpha.6 → alpha.7 升级成功）
 用 Tauri updater 插件。版本清单 `latest.json` 和更新包都放在 flacon.top，国内可直接访问。
 - **签名**：updater 用自己的密钥对（minisign）校验更新包，不需要苹果 / 微软证书。私钥存为 GitHub 密钥 `TAURI_SIGNING_PRIVATE_KEY`，并在本地备份；私钥丢失后，已安装的版本就再也收不到更新。
 - **产物**：发版时同时生成 macOS 的 `.app.tar.gz` 和 Windows 的 `-setup.exe`，以及各自的 `.sig`。官网工作流据此生成 `/update/latest.json`。macOS universal 包同时填 `darwin-aarch64` 和 `darwin-x86_64`。
