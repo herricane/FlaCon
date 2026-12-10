@@ -15,7 +15,7 @@ import { PowerRing, type RingState } from "@/components/power-ring"
 import { useTheme } from "@/components/theme-provider"
 import { Button } from "@/components/ui/button"
 import { applyStoredLanguage } from "@/i18n"
-import { api, inTauri, onBackend, type Settings, type Status } from "@/lib/api"
+import { api, inTauri, onBackend, view, type Settings, type Status } from "@/lib/api"
 import { errorMessage } from "@/lib/errors"
 import { toMBps } from "@/lib/format"
 import { platform } from "@/lib/platform"
@@ -23,8 +23,9 @@ import { platform } from "@/lib/platform"
 /** The speed is sampled once a second. */
 const POLL_MS = 1000
 
-// macOS gives the panel a translucent material (tray.rs); the page must not paint over it
-if (platform === "mac" && inTauri) document.documentElement.classList.add("translucent")
+// macOS gives the panel a translucent material (tray.rs); the page must not paint over it. Only in
+// the panel window: main.tsx imports this module in the main window too, which is opaque.
+if (view === "mini" && platform === "mac" && inTauri) document.documentElement.classList.add("translucent")
 
 export function MiniPanel() {
   const { t } = useTranslation()
