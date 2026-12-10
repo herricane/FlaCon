@@ -1,6 +1,6 @@
 # FlaCon desktop GUI — design plan (v4)
 
-**Reference mockup:** a local HTML draft (`docs/design/gui-mockup-v4.html`, git-ignored, not published). It is the v1 mockup plus the user's revisions.
+**Reference:** the app itself (`crates/gui/src`). The HTML mockups this plan started from were local drafts and have been deleted.
 
 **History:**
 - v2, a skeuomorphic instrument look, was rejected: too instrument-like, not futuristic.
@@ -61,7 +61,7 @@
 
 ## Tokens
 
-The tokens are the ones in `gui-mockup-v4.html` (`:root`, plus dark under `prefers-color-scheme` and `[data-theme]`):
+The design tokens, as named in the original mockup (light in `:root`, dark under `prefers-color-scheme` and `[data-theme]`):
 
 - **Surfaces:** `--window`, `--surface`, `--surface-2`.
 - **Text:** `--text`, `--text-2`, `--text-3`.
@@ -69,7 +69,7 @@ The tokens are the ones in `gui-mockup-v4.html` (`:root`, plus dark under `prefe
 - **Speed arc ("aurora flow"):** no purple and no blue-to-violet gradient. The arc loops through four neighbouring cool hues (`--flow-1..4`: sky → cyan → teal → emerald), and the colours flow along the arc, faster as the download rate rises. While finding nodes, a comet (fading tail, bright head) circles the track. Drawn on a canvas (SVG has no conic gradients); the loop stops when the ring is off, and the flow freezes under reduced motion.
 - **Status:** `--ok`.
 
-They map onto shadcn semantic CSS variables in the app.
+They map onto shadcn semantic CSS variables in the app (`crates/gui/src/index.css`).
 
 ## Icons
 
