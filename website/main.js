@@ -81,7 +81,7 @@ const EN = {
   "faq.1.q": "What do I need?",
   "faq.1.a": "A computer (macOS, Windows or Linux) on the same router as your console, kept on while you download. A wired computer and a console on Wi-Fi is fine. Guest networks and Wi-Fi with AP isolation don't work.",
   "faq.2.q": "Which consoles work?",
-  "faq.2.a": "Nintendo Switch and Switch 2. PS5 and PS4 are supported too, as a preview that hasn't been tested on real consoles yet.",
+  "faq.2.a": "Nintendo Switch, Switch 2, PS5 and PS4.",
   "faq.3.q": "How much faster is it?",
   "faq.3.a": "It depends on your network. If your ISP hands the console a slow, far-away server, the difference is big; if it already picks a good one, there's less to gain.",
   "faq.4.q": "Does it modify my console?",
