@@ -16,6 +16,7 @@ import { setLangChoice, storedLangChoice, type LangChoice } from "@/i18n"
 import { inTauri } from "@/lib/api"
 import { platform } from "@/lib/platform"
 import { setPref, usePrefs } from "@/lib/prefs"
+import { cn } from "@/lib/utils"
 
 export function SettingsSheet({
   open,
@@ -118,7 +119,7 @@ export function SettingsSheet({
             {locked && <p className="pb-1 text-[11.5px] text-faint">{t("settings.locked")}</p>}
             {/* Re-keyed on open so the field starts from the saved port */}
             <PortField key={`${port}-${open}`} port={port} locked={locked} onCommit={onPortChange} />
-            <Field orientation="horizontal" data-disabled={locked} className="border-t py-2.5">
+            <Field orientation="horizontal" data-disabled={locked} className="border-t py-2.5 has-[>[data-slot=field-content]]:items-center">
               <FieldContent className={locked ? "opacity-50" : undefined}>
                 <FieldLabel htmlFor="bypass">{t("settings.bypass")}</FieldLabel>
                 <FieldDescription className="text-[11.5px]">{t("settings.bypassHint")}</FieldDescription>
@@ -192,7 +193,7 @@ function PortField({
   }
 
   return (
-    <Field orientation="horizontal" data-disabled={locked} className="py-2.5">
+    <Field orientation="horizontal" data-disabled={locked} className="py-2.5 has-[>[data-slot=field-content]]:items-center">
       <FieldContent className={locked ? "opacity-50" : undefined}>
         <FieldLabel htmlFor="port">{t("settings.port")}</FieldLabel>
         <FieldDescription className="text-[11.5px]">{t("settings.portHint")}</FieldDescription>
@@ -242,7 +243,11 @@ function SwitchRow({
   first?: boolean
 }) {
   return (
-    <Field orientation="horizontal" className={first ? "py-2.5" : "border-t py-2.5"}>
+    <Field
+      orientation="horizontal"
+      // Centre the switch on the label and its hint (Field aligns rows with a hint to the top)
+      className={cn("py-2.5 has-[>[data-slot=field-content]]:items-center", !first && "border-t")}
+    >
       <FieldContent>
         <FieldLabel htmlFor={id}>{label}</FieldLabel>
         <FieldDescription className="text-[11.5px]">{hint}</FieldDescription>
