@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Switch 下载慢怎么办？PS5 下载龟速的原因和解决办法 · FlaCon</title>
+<meta name="description" content="Switch、Switch 2、PS5 下载慢，多半是运营商把主机的下载分到了又慢又远的 CDN 节点。这里按顺序说清楚能试的办法：检查 Wi-Fi、换 DNS、手动填 IP，以及用 FlaCon 自动测速选节点。">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://flacon.top/guide/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="FlaCon">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:title" content="Switch 下载慢怎么办？原因和解决办法">
+<meta property="og:description" content="为什么主机下载会慢，能试的办法有哪些，哪个最省事。">
+<meta property="og:url" content="https://flacon.top/guide/">
+<meta property="og:image" content="https://flacon.top/assets/icon.png">
+<meta name="theme-color" content="#f1f5f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a111d" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" href="../assets/favicon.png">
+<link rel="apple-touch-icon" href="../assets/icon.png">
+<link rel="stylesheet" href="../style.css">
+<script>
+  // Apply a saved theme before the first paint
+  try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t } catch {}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "headline": "Switch 下载慢怎么办？原因和解决办法",
+  "inLanguage": "zh-CN",
+  "datePublished": "2026-12-12",
+  "dateModified": "2026-12-12",
+  "author": { "@type": "Person", "name": "herricane", "url": "https://github.com/herricane" },
+  "publisher": { "@type": "Organization", "name": "FlaCon", "url": "https://flacon.top/" },
+  "mainEntityOfPage": "https://flacon.top/guide/",
+  "about": ["Nintendo Switch", "PlayStation 5", "游戏下载加速"]
+}
+</script>
+</head>
+<body>
+
+<header class="nav">
+  <a class="brand" href="/" aria-label="FlaCon">
+    <img src="../assets/icon.png" alt="" width="32" height="32">
+    <span>FlaCon</span>
+  </a>
+  <nav class="nav-links">
+    <a href="/#download">下载</a>
+    <a href="/#faq">常见问题</a>
+    <a href="https://github.com/herricane/FlaCon" rel="noopener">GitHub</a>
+  </nav>
+</header>
+
+<main id="top" class="article">
+
+  <p class="crumb"><a href="/">FlaCon</a> / 下载慢怎么办</p>
+
+  <h1>Switch 下载慢，PS5 下载龟速，问题多半不在你家宽带</h1>
+
+  <p class="lede">一句话结论：游戏下载走的是任天堂和索尼自己的 CDN，而运营商经常把主机的请求分到一个又慢又远的节点。换 Wi-Fi、换路由器都没用，因为瓶颈在"分到了哪个节点"。</p>
+
+  <h2>为什么同一台主机，有人几十兆，有人几百 K</h2>
+  <p>主机下载游戏时，先解析出一个下载服务器的地址，再连上去。这个"哪个服务器"的决定，一半由 DNS 决定，一半由 CDN 的调度决定。国内不同运营商、不同地区拿到结果差别很大，有的给到本省或邻省的节点，有的给到海外或者拥堵的节点。</p>
+  <p>所以同一款游戏、同样的宽带，不同人下载速度可以差十倍以上。这跟主机型号没关系，也跟 Nintendo Switch 2 的硬件没关系。</p>
+
+  <h2>能试的办法，从最省事的排到最后</h2>
+
+  <h3>1. 先排除 Wi-Fi 本身的问题</h3>
+  <p>如果你的宽带是千兆，无线实际上达不到千兆：大部分家用 Wi-Fi 5 / Wi-Fi 6 实际能跑到的上限在 500 Mbps 左右，隔墙、2.4G 频段还要再打折。主机能插网线就插网线，或者至少用 5G 频段的 Wi-Fi，靠近路由器。</p>
+  <p>试的时候看下载速度有没有稳定在某个数值不再上涨。如果一直很慢但网络本身正常（网页能开、视频能播），那瓶颈基本就在节点上，继续往下看。</p>
+
+  <h3>2. 换 DNS</h3>
+  <p>主机的网络设置里可以手动填 DNS。换一个不给你乱调度、或者解析结果离你更近的 DNS，有时能换到快节点——但也很看运气，运营商缓存、CDN 的调度策略都会影响结果，今天有用明天可能就没用了。改 DNS 只影响解析，不改下载走的路。</p>
+
+  <h3>3. 手动填 IP（改 hosts）</h3>
+  <p>有些工具会给你一份 IP 列表，让你把某个下载域名指到指定 IP。这是直接绕开 DNS 的做法，最快的时候确实很快，但有两个问题：一是列表很快过期，节点下线或变慢就得重新找；二是要自己一个个测速，找出哪个 IP 在你这里最快。主机的系统又不方便改 hosts，通常还得靠路由器或电脑搭一层转发。</p>
+
+  <h3>4. 让工具自动测速、自动挑</h3>
+  <p>上面第 3 条最有效，但最麻烦。FlaCon 就是把这一整套自动化：在电脑上运行，自动测一遍任天堂和索尼的官方节点，挑出你这里最快的那个，再把主机的下载引过去；节点变慢或者断掉，它会自动换一个。主机上只需要填一次代理的服务器地址和端口，设置方法和其它代理一样，App 里每一步都有说明。</p>
+
+  <h2>FlaCon 做了什么，没做什么</h2>
+  <ul class="plain">
+    <li><strong>选的还是官方节点。</strong>下载仍然来自任天堂和索尼自己的 CDN，FlaCon 只是挑最快的那一个。Switch 和 Switch 2 的节点都要先通过任天堂的证书校验才会被使用。</li>
+    <li><strong>不改主机，不破解。</strong>主机用的就是系统自带的代理设置，没有动系统、没有装任何东西，下载的内容也仍由主机自己校验。</li>
+    <li><strong>不经过我的服务器。</strong>没有服务器，不用注册账号，数据不上传。它只是在你自己的电脑上转发。</li>
+    <li><strong>不影响别的上网。</strong>开着 Clash 之类的代理软件也能用，TUN 模式也行；主机的其它流量照旧按代理软件的规则走。</li>
+  </ul>
+
+  <h2>用完记得关掉</h2>
+  <p>下载完点停止，然后把主机上的代理设置关掉。FlaCon 停止以后，还开着代理的主机会上不了网——这一点和任何代理工具都一样。</p>
+
+  <h2>还不行的话</h2>
+  <p>先确认主机和电脑连的是同一个路由器（访客网络、开了 AP 隔离的 Wi-Fi 不行），再确认下载时电脑没有睡眠。还慢的话，把你用 FlaCon 时的速度、没用时的速度发到 <a href="https://github.com/herricane/FlaCon/issues" rel="noopener">GitHub Issues</a>，附上 App 目录里的 <code>flacon.log</code>，这样能看出它选到了哪些节点。</p>
+
+  <p class="guide-cta">
+    <a class="button primary" href="/#download">下载 FlaCon</a>
+    <a class="button quiet" href="/">了解 FlaCon 是什么</a>
+  </p>
+
+</main>
+
+<footer class="foot">
+  <p>FlaCon 是独立的开源项目，与任天堂、索尼无关。Nintendo Switch 和 PlayStation 是各自公司的商标。</p>
+  <p><a href="https://github.com/herricane/FlaCon" rel="noopener">GitHub</a><a href="https://github.com/herricane/FlaCon/issues" rel="noopener">反馈问题</a><span>MIT License</span></p>
+</footer>
+
+</body>
+</html>

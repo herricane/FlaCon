@@ -83,7 +83,7 @@ const EN = {
   "faq.2.q": "Which consoles work?",
   "faq.2.a": "Nintendo Switch, Switch 2, PS5 and PS4.",
   "faq.3.q": "How much faster is it?",
-  "faq.3.a": "It depends on your network. If your ISP hands the console a slow, far-away server, the difference is big; if it already picks a good one, there's less to gain.",
+  "faq.3.a": "It depends on your network. If your ISP hands the console a slow, far-away server, the difference is big; if it already picks a good one, there's less to gain. The guide (<a href=\"/guide/\">in Chinese</a>) goes through the causes.",
   "faq.4.q": "Does it modify my console?",
   "faq.4.a": "No. FlaCon doesn't change or hack anything. The console uses its own built-in proxy setting, still connects to Nintendo's and Sony's official servers, and verifies what it downloads itself.",
   "faq.5.q": "Does it work with Clash or other proxy apps on?",
@@ -94,12 +94,13 @@ const EN = {
   "faq.7.a": "Yes. The code is public on GitHub for anyone to read.",
   "foot.text": "FlaCon is an independent open-source project, not affiliated with Nintendo or Sony. Nintendo Switch and PlayStation are trademarks of their respective owners.",
   "foot.feedback": "Report a problem",
+  "foot.guide": "Why downloads are slow",
 }
 
 const DYNAMIC = {
   zh: {
-    title: "FlaCon · 主机下载加速",
-    description: "FlaCon 一键加速 Switch、Switch 2、PS5、PS4 的游戏下载：自动找到最快的官方节点，什么都不用设置。免费开源。",
+    title: "FlaCon 主机下载加速 · Switch、Switch 2、PS5 下载慢怎么办",
+    description: "Switch 下载慢、PS5 下载龟速怎么办？FlaCon 一键加速 Switch、Switch 2、PS5、PS4 的游戏下载：自动找到最快的官方节点，改好主机代理就行。免费开源，Windows / macOS / Linux。",
     os: { mac: "macOS 版", windows: "Windows 版", linux: "Linux 版" },
     free: "免费开源",
     finding: "正在寻找最快节点…",
@@ -114,8 +115,8 @@ const DYNAMIC = {
     themes: { auto: "跟随系统", light: "浅色", dark: "深色" },
   },
   en: {
-    title: "FlaCon · Faster console downloads",
-    description: "FlaCon speeds up Switch, Switch 2, PS5 and PS4 game downloads with one click: it finds the fastest official server on its own, with nothing to set up. Free and open source.",
+    title: "FlaCon · Faster Switch and PlayStation downloads",
+    description: "Slow Switch or PS5 downloads? FlaCon speeds up Switch, Switch 2, PS5 and PS4 game downloads with one click: it finds the fastest official CDN server on its own. Free and open source, for Windows, macOS and Linux.",
     os: { mac: "for macOS", windows: "for Windows", linux: "for Linux" },
     free: "Free and open source",
     finding: "Finding the fastest servers…",

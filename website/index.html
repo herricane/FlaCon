@@ -3,18 +3,90 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>FlaCon · 主机下载加速</title>
-<meta name="description" content="FlaCon 一键加速 Switch、Switch 2、PS5、PS4 的游戏下载：自动找到最快的官方节点，什么都不用设置。免费开源。">
-<meta property="og:title" content="FlaCon · 主机下载加速">
+<title>FlaCon 主机下载加速 · Switch、Switch 2、PS5 下载慢怎么办</title>
+<meta name="description" content="Switch 下载慢、PS5 下载龟速怎么办？FlaCon 一键加速 Switch、Switch 2、PS5、PS4 的游戏下载：自动找到最快的官方节点，改好主机代理就行。免费开源，Windows / macOS / Linux。">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta property="og:title" content="FlaCon 主机下载加速 · Switch、Switch 2、PS5 下载慢怎么办">
 <meta property="og:description" content="让 Switch 和 PlayStation 从最快的官方节点下载。点一下就开始，免费开源。">
 <meta property="og:image" content="https://flacon.top/assets/icon.png">
 <meta property="og:url" content="https://flacon.top/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="FlaCon">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://flacon.top/">
+<link rel="alternate" hreflang="zh-CN" href="https://flacon.top/">
+<link rel="alternate" hreflang="en" href="https://flacon.top/?lang=en">
+<link rel="alternate" hreflang="x-default" href="https://flacon.top/">
 <meta name="theme-color" content="#f1f5f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a111d" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="apple-touch-icon" href="assets/icon.png">
 <link rel="stylesheet" href="style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "FlaCon",
+      "url": "https://flacon.top/",
+      "applicationCategory": "UtilitiesApplication",
+      "operatingSystem": "Windows 10, Windows 11, macOS, Ubuntu, Debian",
+      "description": "一键加速 Switch、Switch 2、PS5、PS4 的游戏下载：自动测速并选择最快的任天堂和索尼官方 CDN 节点，纯本地运行，免费开源。",
+      "inLanguage": "zh-CN",
+      "isAccessibleForFree": true,
+      "license": "https://opensource.org/license/mit",
+      "downloadUrl": "https://flacon.top/#download",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" },
+      "author": { "@type": "Person", "name": "herricane", "url": "https://github.com/herricane" },
+      "sameAs": ["https://github.com/herricane/FlaCon"]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Switch 下载慢怎么办？",
+          "acceptedAnswer": { "@type": "Answer", "text": "多数情况下是运营商把主机的下载请求分到了一个又慢又远的 CDN 节点。FlaCon 会测出离你最快的那几个任天堂官方节点，把主机的下载改道过去，不用改 DNS，也不用自己找 IP 列表。" }
+        },
+        {
+          "@type": "Question",
+          "name": "FlaCon 需要什么条件？",
+          "acceptedAnswer": { "@type": "Answer", "text": "一台电脑（macOS、Windows 或 Linux），和主机连在同一个路由器上，下载时保持开机。电脑插网线、主机连 Wi-Fi 也可以。访客网络或开了 AP 隔离的 Wi-Fi 不行。" }
+        },
+        {
+          "@type": "Question",
+          "name": "FlaCon 支持哪些主机？",
+          "acceptedAnswer": { "@type": "Answer", "text": "Nintendo Switch、Switch 2，以及 PS5 和 PS4。" }
+        },
+        {
+          "@type": "Question",
+          "name": "FlaCon 能快多少？",
+          "acceptedAnswer": { "@type": "Answer", "text": "取决于你的网络。如果运营商分给主机的节点又慢又远，提升会很明显；如果本来就分得不错，提升就有限。" }
+        },
+        {
+          "@type": "Question",
+          "name": "FlaCon 会修改主机吗？",
+          "acceptedAnswer": { "@type": "Answer", "text": "不会。FlaCon 不改主机，也不破解任何东西。主机用的是系统自带的代理设置，连的仍是任天堂和索尼的官方服务器，下载的内容由主机自己校验。" }
+        },
+        {
+          "@type": "Question",
+          "name": "开着 Clash 之类的代理软件能用吗？",
+          "acceptedAnswer": { "@type": "Answer", "text": "能，TUN 模式也可以。FlaCon 会自动绕开代理软件去连下载节点，主机的其它流量照旧按代理软件的规则走。" }
+        },
+        {
+          "@type": "Question",
+          "name": "FlaCon 收费吗？",
+          "acceptedAnswer": { "@type": "Answer", "text": "免费。代码在 GitHub 上以 MIT 许可证公开，任何人都能查看。" }
+        }
+      ]
+    }
+  ]
+}
+</script>
+
 <script>
   // Apply a saved theme before the first paint
   try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t } catch {}
@@ -222,7 +294,7 @@
     </details>
     <details>
       <summary data-i18n="faq.3.q">能快多少？</summary>
-      <p data-i18n="faq.3.a">取决于你的网络。如果运营商分给主机的节点又慢又远，提升会很明显；如果本来就分得不错，提升就有限。</p>
+      <p data-i18n="faq.3.a">取决于你的网络。如果运营商分给主机的节点又慢又远，提升会很明显；如果本来就分得不错，提升就有限。想先弄清原因，看<a href="/guide/">下载慢是怎么回事</a>。</p>
     </details>
     <details>
       <summary data-i18n="faq.4.q">会修改主机吗？</summary>
@@ -246,7 +318,7 @@
 
 <footer class="foot">
   <p data-i18n="foot.text">FlaCon 是独立的开源项目，与任天堂、索尼无关。Nintendo Switch 和 PlayStation 是各自公司的商标。</p>
-  <p><a href="https://github.com/herricane/FlaCon" rel="noopener">GitHub</a><a href="https://github.com/herricane/FlaCon/issues" rel="noopener" data-i18n="foot.feedback">反馈问题</a><span>MIT License</span></p>
+  <p><a href="/guide/" data-i18n="foot.guide">下载慢怎么办</a><a href="https://github.com/herricane/FlaCon" rel="noopener">GitHub</a><a href="https://github.com/herricane/FlaCon/issues" rel="noopener" data-i18n="foot.feedback">反馈问题</a><span>MIT License</span></p>
 </footer>
 
 <script src="release.js"></script>

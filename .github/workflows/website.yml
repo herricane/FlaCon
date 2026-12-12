@@ -103,8 +103,12 @@ jobs:
           for f in style.css release.js main.js; do
             v=$(sha256sum "site/$f" | cut -c1-10)
             sed -i "s|\"$f\"|\"$f?v=$v\"|" site/index.html
+            sed -i "s|\"../$f\"|\"../$f?v=$v\"|" site/guide/index.html
           done
-          grep -nE 'style.css|release.js|main.js' site/index.html
+          # The sitemap is dated by the deploy, so search engines see it change.
+          sed -i "s|<lastmod>[^<]*</lastmod>|<lastmod>$(date -u +%Y-%m-%d)</lastmod>|g" site/sitemap.xml
+          grep -nE 'style.css|release.js|main.js' site/index.html site/guide/index.html
+          cat site/sitemap.xml
 
       - name: Deploy to Cloudflare Pages
         run: |

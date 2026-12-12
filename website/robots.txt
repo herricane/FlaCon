@@ -1,0 +1,30 @@
+# flacon.top — everything here is public documentation and downloads, so every crawler is
+# welcome, including the ones that answer questions in chat. Naming them is deliberate: a shared
+# or inherited rule elsewhere can't quietly block them.
+
+User-agent: *
+Allow: /
+
+# OpenAI
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+Allow: /
+
+# Anthropic
+User-agent: ClaudeBot
+User-agent: Claude-User
+User-agent: Claude-SearchBot
+Allow: /
+
+# Perplexity, Google's AI surfaces, Apple, Bing, Chinese engines
+User-agent: PerplexityBot
+User-agent: Google-Extended
+User-agent: Applebot
+User-agent: Applebot-Extended
+User-agent: Bingbot
+User-agent: Baiduspider
+User-agent: Bytespider
+Allow: /
+
+Sitemap: https://flacon.top/sitemap.xml
