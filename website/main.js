@@ -83,7 +83,7 @@ const EN = {
   "faq.2.q": "Which consoles work?",
   "faq.2.a": "Nintendo Switch, Switch 2, PS5 and PS4.",
   "faq.3.q": "How much faster is it?",
-  "faq.3.a": "It depends on your network. If your ISP hands the console a slow, far-away server, the difference is big; if it already picks a good one, there's less to gain. The guide (<a href=\"/guide/\">in Chinese</a>) goes through the causes.",
+  "faq.3.a": "It depends on your network. If your ISP hands the console a slow, far-away server, the difference is big; if it already picks a good one, there's less to gain. The guide (<a href=\"/guide/\">in Chinese</a>) explains the causes.",
   "faq.4.q": "Does it modify my console?",
   "faq.4.a": "No. FlaCon doesn't change or hack anything. The console uses its own built-in proxy setting, still connects to Nintendo's and Sony's official servers, and verifies what it downloads itself.",
   "faq.5.q": "Does it work with Clash or other proxy apps on?",
