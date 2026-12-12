@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Switch 下载慢怎么办？PS5 下载龟速的原因和解决办法 · FlaCon</title>
-<meta name="description" content="Switch、Switch 2、PS5 下载慢，多半是运营商把主机的下载分到了又慢又远的 CDN 节点。这里按顺序说清楚能试的办法：检查 Wi-Fi、换 DNS、手动填 IP，以及用 FlaCon 自动测速选节点。">
+<title>主机下载慢怎么办？Switch、PS5 提速的办法 · FlaCon</title>
+<meta name="description" content="主机下载慢，多半不是你家宽带的问题，而是运营商把你分到了又慢又远的节点。要不要换 DNS、要不要手动改 IP，以及 FlaCon 是怎么处理的。">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <link rel="canonical" href="https://flacon.top/guide/">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="FlaCon">
 <meta property="og:locale" content="zh_CN">
-<meta property="og:title" content="Switch 下载慢怎么办？原因和解决办法">
-<meta property="og:description" content="为什么主机下载会慢，能试的办法有哪些，哪个最省事。">
+<meta property="og:title" content="主机下载慢怎么办？">
+<meta property="og:description" content="为什么 Switch 和 PS5 下载会慢，能试的办法有哪些，哪个最省事。">
 <meta property="og:url" content="https://flacon.top/guide/">
 <meta property="og:image" content="https://flacon.top/assets/icon.png">
 <meta name="theme-color" content="#f1f5f8" media="(prefers-color-scheme: light)">
@@ -27,7 +27,7 @@
 {
   "@context": "https://schema.org",
   "@type": "Article",
-  "headline": "Switch 下载慢怎么办？原因和解决办法",
+  "headline": "主机下载慢怎么办？",
   "inLanguage": "zh-CN",
   "datePublished": "2026-12-12",
   "dateModified": "2026-12-12",
@@ -56,46 +56,46 @@
 
   <p class="crumb"><a href="/">FlaCon</a> / 下载慢怎么办</p>
 
-  <h1>Switch 下载慢，PS5 下载龟速，问题多半不在你家宽带</h1>
+  <h1>主机下载慢，多半不是你家宽带</h1>
 
-  <p class="lede">一句话结论：游戏下载走的是任天堂和索尼自己的 CDN，而运营商经常把主机的请求分到一个又慢又远的节点。换 Wi-Fi、换路由器都没用，因为瓶颈在"分到了哪个节点"。</p>
+  <p class="lede">个把小时才下几个 G 的时候，大家第一反应都是宽带不够。可下载走的是任天堂和索尼自己的服务器，运营商把你分到哪台机器上，往往比你家宽带多快更关键。这也是为什么换路由器、换 Wi-Fi、重启光猫，折腾一圈常常一点用没有。</p>
 
-  <h2>为什么同一台主机，有人几十兆，有人几百 K</h2>
-  <p>主机下载游戏时，先解析出一个下载服务器的地址，再连上去。这个"哪个服务器"的决定，一半由 DNS 决定，一半由 CDN 的调度决定。国内不同运营商、不同地区拿到结果差别很大，有的给到本省或邻省的节点，有的给到海外或者拥堵的节点。</p>
-  <p>所以同一款游戏、同样的宽带，不同人下载速度可以差十倍以上。这跟主机型号没关系，也跟 Nintendo Switch 2 的硬件没关系。</p>
+  <h2>为什么同一款游戏，有人几十兆，有人几百 K</h2>
+  <p>主机开始下载前，得先知道去哪儿下：DNS 给出一个地址，CDN 那边再决定具体把你分到哪台服务器。这一步在国内差别特别大——同一个城市，两家宽带，分到的机器可能一台在省内，一台在海外。所以同一款游戏，有人跑满速，有人两百 K 挂一整晚。跟你主机的型号没关系，换成 Switch 2 也一样。</p>
 
-  <h2>能试的办法，从最省事的排到最后</h2>
+  <h2>能试的办法，按省事程度排</h2>
 
-  <h3>1. 先排除 Wi-Fi 本身的问题</h3>
-  <p>如果你的宽带是千兆，无线实际上达不到千兆：大部分家用 Wi-Fi 5 / Wi-Fi 6 实际能跑到的上限在 500 Mbps 左右，隔墙、2.4G 频段还要再打折。主机能插网线就插网线，或者至少用 5G 频段的 Wi-Fi，靠近路由器。</p>
-  <p>试的时候看下载速度有没有稳定在某个数值不再上涨。如果一直很慢但网络本身正常（网页能开、视频能播），那瓶颈基本就在节点上，继续往下看。</p>
+  <h3>先插网线</h3>
+  <p>千兆宽带，无线是跑不满的。家用 Wi-Fi 5、Wi-Fi 6 实际能到 500 Mbps 已经算好，隔一堵墙、或者连的是 2.4G 频段，还得再打对折。主机能插网线就插网线。</p>
+  <p>插了网线速度还是上不去，那就不是 Wi-Fi 的事，继续往下看。</p>
 
-  <h3>2. 换 DNS</h3>
-  <p>主机的网络设置里可以手动填 DNS。换一个不给你乱调度、或者解析结果离你更近的 DNS，有时能换到快节点——但也很看运气，运营商缓存、CDN 的调度策略都会影响结果，今天有用明天可能就没用了。改 DNS 只影响解析，不改下载走的路。</p>
+  <h3>换个 DNS</h3>
+  <p>主机的网络设置里可以手动填 DNS。换一个不乱调度的，有时候真能换到快节点。但也看运气：运营商有缓存，CDN 的调度策略也常变，今天好使，过两天可能又回去了。而且改 DNS 只是换了问路的地方，路本身没变。</p>
 
-  <h3>3. 手动填 IP（改 hosts）</h3>
-  <p>有些工具会给你一份 IP 列表，让你把某个下载域名指到指定 IP。这是直接绕开 DNS 的做法，最快的时候确实很快，但有两个问题：一是列表很快过期，节点下线或变慢就得重新找；二是要自己一个个测速，找出哪个 IP 在你这里最快。主机的系统又不方便改 hosts，通常还得靠路由器或电脑搭一层转发。</p>
+  <h3>手动填 IP</h3>
+  <p>网上一直有种做法，给你一份 IP 列表，让你把下载域名指到某个具体 IP 上，直接绕过 DNS。有效的时候确实快，麻烦在维护：节点随时会下线，列表过几天就废，还得自己一个个测哪个在你这边最快。主机系统又不方便改 hosts，通常得在路由器或者电脑上搭一层转发。</p>
 
-  <h3>4. 让工具自动测速、自动挑</h3>
-  <p>上面第 3 条最有效，但最麻烦。FlaCon 就是把这一整套自动化：在电脑上运行，自动测一遍任天堂和索尼的官方节点，挑出你这里最快的那个，再把主机的下载引过去；节点变慢或者断掉，它会自动换一个。主机上只需要填一次代理的服务器地址和端口，设置方法和其它代理一样，App 里每一步都有说明。</p>
+  <h3>让程序自己测</h3>
+  <p>上一条最管用，但最费事。FlaCon 就是把这套活自动化了：在电脑上跑，自动测一遍任天堂和索尼的官方节点，挑出你这里最快的那台，再把主机的下载引过去；某台变慢或者断了，它会自己换。主机那边只要填一次代理的地址和端口，和设别的代理一样，App 里每一步都有提示。</p>
 
-  <h2>FlaCon 做了什么，没做什么</h2>
+  <h2>它做了什么，没做什么</h2>
   <ul class="plain">
-    <li><strong>选的还是官方节点。</strong>下载仍然来自任天堂和索尼自己的 CDN，FlaCon 只是挑最快的那一个。Switch 和 Switch 2 的节点都要先通过任天堂的证书校验才会被使用。</li>
-    <li><strong>不改主机，不破解。</strong>主机用的就是系统自带的代理设置，没有动系统、没有装任何东西，下载的内容也仍由主机自己校验。</li>
-    <li><strong>不经过我的服务器。</strong>没有服务器，不用注册账号，数据不上传。它只是在你自己的电脑上转发。</li>
-    <li><strong>不影响别的上网。</strong>开着 Clash 之类的代理软件也能用，TUN 模式也行；主机的其它流量照旧按代理软件的规则走。</li>
+    <li>连的仍然是任天堂和索尼的官方服务器，FlaCon 只负责挑最快的那台。Switch 和 Switch 2 的节点还得先通过任天堂的证书校验。</li>
+    <li>不动主机，也不破解。用的就是主机自带的代理设置，没装任何东西，下下来的内容照样由主机自己校验。</li>
+    <li>没有服务器，不用注册账号，数据只在你自己的电脑上转。</li>
+    <li>和 Clash 这类软件一起开着也没冲突，TUN 模式也能用，主机其它的流量照旧按它们的规则走。</li>
   </ul>
 
-  <h2>用完记得关掉</h2>
-  <p>下载完点停止，然后把主机上的代理设置关掉。FlaCon 停止以后，还开着代理的主机会上不了网——这一点和任何代理工具都一样。</p>
+  <h2>下完了记得关掉</h2>
+  <p>点停止，再把主机上的代理关掉。FlaCon 停了以后，代理还开着的主机会上不了网——跟任何代理工具一样，不是 FlaCon 的问题。</p>
 
-  <h2>还不行的话</h2>
-  <p>先确认主机和电脑连的是同一个路由器（访客网络、开了 AP 隔离的 Wi-Fi 不行），再确认下载时电脑没有睡眠。还慢的话，把你用 FlaCon 时的速度、没用时的速度发到 <a href="https://github.com/herricane/FlaCon/issues" rel="noopener">GitHub Issues</a>，附上 App 目录里的 <code>flacon.log</code>，这样能看出它选到了哪些节点。</p>
+  <h2>还是不行</h2>
+  <p>先看两件事：主机和电脑是不是连的同一个路由器（访客网络、开了 AP 隔离的 Wi-Fi 都不行），下载时电脑有没有睡眠。</p>
+  <p>都对还是慢，就到 <a href="https://github.com/herricane/FlaCon/issues" rel="noopener">GitHub Issues</a> 说一声，把用 FlaCon 和不用时的速度都写上，再附上 App 目录里的 <code>flacon.log</code>。日志里记着它选了哪些节点，能看出问题在哪儿。</p>
 
   <p class="guide-cta">
     <a class="button primary" href="/#download">下载 FlaCon</a>
-    <a class="button quiet" href="/">了解 FlaCon 是什么</a>
+    <a class="button quiet" href="/">FlaCon 是什么</a>
   </p>
 
 </main>
