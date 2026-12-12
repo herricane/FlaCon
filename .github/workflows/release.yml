@@ -174,6 +174,9 @@ jobs:
     # The Android app: the same React UI in a Capacitor WebView, with crates/ffi (uniffi) behind it.
     # Unsigned; a debug build, because a release APK would need the project's own key.
     runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - uses: actions/checkout@v5
 
@@ -201,12 +204,15 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Install the Android SDK and NDK
-        uses: android-actions/setup-android@v3
-      - name: Install the NDK
+      # The runner ships the SDK; setup-android is skipped because it tries to install the
+      # long-gone "tools" package and fails.
+      - name: Install the SDK packages
+        shell: bash
         run: |
-          yes | sdkmanager --licenses > /dev/null
-          sdkmanager --install "ndk;28.2.13676358" "platforms;android-36" "build-tools;36.0.0"
+          sdkmanager="$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)"
+          echo "$(dirname "$sdkmanager")" >> "$GITHUB_PATH"
+          yes | "$sdkmanager" --licenses > /dev/null
+          "$sdkmanager" --install "ndk;28.2.13676358" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Install cargo-ndk
         uses: taiki-e/install-action@v2
