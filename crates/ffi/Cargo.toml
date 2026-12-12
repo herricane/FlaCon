@@ -1,0 +1,31 @@
+[package]
+name = "flacon-ffi"
+description = "FlaCon FFI: a flacon-core session exposed to Kotlin (Android) through uniffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "flacon_ffi"
+crate-type = ["cdylib", "staticlib", "lib"]
+
+[dependencies]
+flacon-core.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uniffi = "0.33"
+
+[features]
+# `cargo run --bin uniffi-bindgen ...` generates the Kotlin bindings from the library.
+cli = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["cli"]

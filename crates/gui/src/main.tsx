@@ -6,7 +6,10 @@ import "./i18n"
 import App from "./App.tsx"
 import { MiniPanel } from "./mini-panel.tsx"
 import { ThemeProvider } from "@/components/theme-provider.tsx"
-import { view } from "@/lib/api"
+import { inAndroid, view } from "@/lib/api"
+
+// CSS keys the Android layout (safe areas, index.css) off this class
+if (inAndroid) document.documentElement.classList.add("android")
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

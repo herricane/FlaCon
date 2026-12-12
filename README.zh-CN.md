@@ -243,10 +243,11 @@ Domains (by traffic):
 - PS4 / PS5 支持还没在真机上测试过，域名列表可能不完整。
 - 绕开代理软件 TUN 模式的功能已在 macOS + Clash 上实测；Windows 和 Linux 上已实现，但还没在真实代理软件下测过。
 - 桌面版还没有代码签名和公证，macOS 和 Windows 首次打开会有安全提示。目前在 macOS 上实测过，Windows 和 Linux 版是新出的。
+- 安卓版已能构建出安装包，但还没在手机上实测。开着代理软件（Clash、游戏加速器）时，要把 FlaCon 加进它的「绕过 / 不代理」列表，否则流量会走 VPN。
 
 ## 开发
 
-FlaCon 用 Rust 编写。工作区有三个 crate：`crates/core`（引擎）、`crates/cli`（`flacon` 程序）和 `crates/gui`（桌面版，Tauri + React）。
+FlaCon 用 Rust 编写。工作区有四个 crate：`crates/core`（引擎）、`crates/cli`（`flacon` 程序）、`crates/gui`（桌面版，Tauri + React）和 `crates/ffi`（通过 uniffi 给安卓版用的同一套引擎）。
 
 编译需要 Rust 工具链（<https://rustup.rs>，或者 macOS 上用 `brew install rust`）：
 
@@ -257,7 +258,7 @@ cargo clippy --workspace --all-targets -- -D warnings   # 静态检查
 cargo fmt --all                                         # 格式化
 ```
 
-桌面版还需要 Node.js 和 pnpm，见 [crates/gui/README.md](crates/gui/README.md)。官网（[flacon.top](https://flacon.top)）是 `website/` 里的纯静态文件，由 `.github/workflows/website.yml` 连同最新版本的安装包一起部署到 Cloudflare Pages。开发计划见 [docs/PLAN.md](docs/PLAN.md)，App 的设计说明见 [docs/design/DESIGN.md](docs/design/DESIGN.md)。
+桌面版和安卓版还需要 Node.js 和 pnpm，见 [crates/gui/README.md](crates/gui/README.md)（安卓 APK 由 `scripts/android.sh` 构建）。官网（[flacon.top](https://flacon.top)）是 `website/` 里的纯静态文件，由 `.github/workflows/website.yml` 连同最新版本的安装包一起部署到 Cloudflare Pages。开发计划见 [docs/PLAN.md](docs/PLAN.md)，App 的设计说明见 [docs/design/DESIGN.md](docs/design/DESIGN.md)。
 
 ## 许可证
 

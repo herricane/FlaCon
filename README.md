@@ -26,7 +26,7 @@
 
 ## Quick start
 
-You need a computer (macOS, Windows or Linux) on the **same local network** as the console, kept on while you download. "Same network" means the same router: a wired computer and a console on Wi-Fi is fine. A **guest network** or Wi-Fi with **AP / client isolation** doesn't work, because devices there can't reach each other.
+You need a computer (macOS, Windows or Linux) or an Android phone on the **same local network** as the console, kept on while you download. "Same network" means the same router: a wired computer and a console on Wi-Fi is fine. A **guest network** or Wi-Fi with **AP / client isolation** doesn't work, because devices there can't reach each other.
 
 ### 1. Install
 
@@ -37,6 +37,7 @@ Download the desktop app from [flacon.top](https://flacon.top) or [Releases](htt
 | macOS (Apple silicon and Intel) | `FlaCon-<version>-macos-universal.dmg` | Drag FlaCon to Applications. The app isn't notarized by Apple yet, so the first launch is blocked: go to System Settings → Privacy & Security and click **Open Anyway** (once). |
 | Windows 10 / 11 | `FlaCon-<version>-windows-x86_64-setup.exe` | If SmartScreen says "Windows protected your PC", click **More info → Run anyway**. The installer fetches Microsoft Edge WebView2 if it's missing (Windows 11 has it). |
 | Ubuntu / Debian (x86_64) | `FlaCon-<version>-linux-amd64.deb` | `sudo apt install ./FlaCon-<version>-linux-amd64.deb`, then open FlaCon from the app list. |
+| Android 7+ | `FlaCon-<version>-android.apk` | Open the file on the phone and allow installing from unknown sources. A phone on the same Wi-Fi as the console works too, and needs no computer. |
 
 Prefer a terminal? See [Command line](#command-line).
 
@@ -243,10 +244,11 @@ Domains (by traffic):
 - PS4 / PS5 support hasn't been tested on a real console yet; its domain list may be incomplete.
 - Bypassing proxy software's TUN mode is tested with Clash on macOS; on Windows and Linux it's built but not yet tested against real proxy software.
 - The desktop app isn't code-signed or notarized yet, so macOS and Windows warn on first launch. It's been tested on macOS; the Windows and Linux builds are new.
+- The Android app is built but hasn't been tested on a phone yet. With a proxy app (Clash, a game accelerator) active, FlaCon needs to be in its bypass list, or connections go through the VPN.
 
 ## Development
 
-FlaCon is written in Rust. The workspace has three crates: `crates/core` (the engine), `crates/cli` (the `flacon` program) and `crates/gui` (the desktop app, Tauri + React).
+FlaCon is written in Rust. The workspace has four crates: `crates/core` (the engine), `crates/cli` (the `flacon` program), `crates/gui` (the desktop app, Tauri + React) and `crates/ffi` (the same engine for the Android app, through uniffi).
 
 Building needs the Rust toolchain (<https://rustup.rs>, or `brew install rust` on macOS):
 
@@ -257,7 +259,7 @@ cargo clippy --workspace --all-targets -- -D warnings   # lints
 cargo fmt --all                                         # formatting
 ```
 
-The desktop app also needs Node.js and pnpm; see [crates/gui/README.md](crates/gui/README.md). The website ([flacon.top](https://flacon.top)) is plain static files in `website/`, deployed to Cloudflare Pages by `.github/workflows/website.yml` together with the latest release's installers. The development plan is in [docs/PLAN.md](docs/PLAN.md) (in Chinese), and the app's design notes in [docs/design/DESIGN.md](docs/design/DESIGN.md).
+The desktop and Android apps also need Node.js and pnpm; see [crates/gui/README.md](crates/gui/README.md) (the Android APK is built by `scripts/android.sh`). The website ([flacon.top](https://flacon.top)) is plain static files in `website/`, deployed to Cloudflare Pages by `.github/workflows/website.yml` together with the latest release's installers. The development plan is in [docs/PLAN.md](docs/PLAN.md) (in Chinese), and the app's design notes in [docs/design/DESIGN.md](docs/design/DESIGN.md).
 
 ## License
 

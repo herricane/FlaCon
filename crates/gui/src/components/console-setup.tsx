@@ -10,8 +10,21 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { inTauri, type Platform } from "@/lib/api"
 
 async function copy(text: string) {
-  if (inTauri) await writeText(text)
-  else await navigator.clipboard.writeText(text)
+  if (inTauri) return writeText(text)
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    // Older Android WebViews have no async clipboard
+    const area = document.createElement("textarea")
+    area.value = text
+    area.style.position = "fixed"
+    area.style.opacity = "0"
+    document.body.append(area)
+    area.select()
+    const ok = document.execCommand("copy")
+    area.remove()
+    if (!ok) throw new Error("cannot copy")
+  }
 }
 
 export function ConsoleSetup({

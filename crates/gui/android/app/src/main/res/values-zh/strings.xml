@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="channel_name">加速</string>
+    <string name="notification_on">FlaCon：加速中</string>
+    <string name="notification_stop">停止加速</string>
+</resources>

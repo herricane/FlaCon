@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">FlaCon</string>
+    <string name="title_activity_main">FlaCon</string>
+    <string name="package_name">io.github.herricane.flacon</string>
+    <string name="custom_url_scheme">io.github.herricane.flacon</string>
+    <string name="channel_name">Acceleration</string>
+    <string name="notification_on">FlaCon: accelerating</string>
+    <string name="notification_stop">Stop accelerating</string>
+</resources>

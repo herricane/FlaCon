@@ -163,7 +163,11 @@ export function App() {
   const port = running ? (status?.port ?? settings?.port ?? 8080) : (settings?.port ?? 8080)
 
   return (
-    <div ref={rootRef} className="relative flex h-svh flex-col overflow-hidden">
+    <div
+      ref={rootRef}
+      // Safe areas: zero except on Android (index.css)
+      className="relative flex h-svh flex-col overflow-hidden pt-(--safe-top,0px) pr-(--safe-right,0px) pb-(--safe-bottom,0px) pl-(--safe-left,0px)"
+    >
       {/* Faint grid behind the ring */}
       <div
         aria-hidden

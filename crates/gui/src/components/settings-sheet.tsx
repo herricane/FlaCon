@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { setLangChoice, storedLangChoice, type LangChoice } from "@/i18n"
-import { api, inTauri } from "@/lib/api"
+import { api, inAndroid, inTauri } from "@/lib/api"
 import { platform } from "@/lib/platform"
 import { setPref, usePrefs } from "@/lib/prefs"
 import { cn } from "@/lib/utils"
@@ -73,7 +73,7 @@ export function SettingsSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="max-h-[75svh] gap-3 rounded-t-2xl px-5 pt-2 pb-0 outline-none"
+        className="max-h-[75svh] gap-3 rounded-t-2xl px-5 pt-2 pb-(--safe-bottom,0px) outline-none"
         // Focus the sheet itself, not the first control, so nothing looks selected on open
         onOpenAutoFocus={(e) => {
           e.preventDefault()
@@ -148,28 +148,34 @@ export function SettingsSheet({
             </Section>
 
             <Section title={t("settings.general")}>
-              <SwitchRow
-                id="autostart"
-                label={t("settings.launch")}
-                hint={t(platform === "mac" ? "settings.launchHintMac" : "settings.launchHint")}
-                checked={autostart}
-                onChange={(on) => void toggleAutostart(on)}
-                first
-              />
+              {/* Android: no launch at login, and closing the app never stops acceleration */}
+              {!inAndroid && (
+                <SwitchRow
+                  id="autostart"
+                  label={t("settings.launch")}
+                  hint={t(platform === "mac" ? "settings.launchHintMac" : "settings.launchHint")}
+                  checked={autostart}
+                  onChange={(on) => void toggleAutostart(on)}
+                  first
+                />
+              )}
               <SwitchRow
                 id="auto-accelerate"
                 label={t("settings.autoStart")}
                 hint={t("settings.autoStartHint")}
                 checked={prefs.autoStart}
                 onChange={(on) => setPref("autoStart", on)}
+                first={inAndroid}
               />
-              <SwitchRow
-                id="keep-running"
-                label={t("settings.keepRunning")}
-                hint={t(platform === "mac" ? "settings.keepRunningHintMac" : "settings.keepRunningHint")}
-                checked={!prefs.closeQuits}
-                onChange={(on) => setPref("closeQuits", !on)}
-              />
+              {!inAndroid && (
+                <SwitchRow
+                  id="keep-running"
+                  label={t("settings.keepRunning")}
+                  hint={t(platform === "mac" ? "settings.keepRunningHintMac" : "settings.keepRunningHint")}
+                  checked={!prefs.closeQuits}
+                  onChange={(on) => setPref("closeQuits", !on)}
+                />
+              )}
               {platform === "mac" && (
                 <SwitchRow
                   id="hide-dock"

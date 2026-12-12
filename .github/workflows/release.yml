@@ -170,8 +170,70 @@ jobs:
           name: gui-${{ matrix.name }}
           path: out/*
 
+  android:
+    # The Android app: the same React UI in a Capacitor WebView, with crates/ffi (uniffi) behind it.
+    # Unsigned; a debug build, because a release APK would need the project's own key.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check that the tag matches the crate version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ "v${version}" = "${GITHUB_REF_NAME}" ] || { echo "tag ${GITHUB_REF_NAME} != v${version}"; exit 1; }
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: crates/gui/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: crates/gui/pnpm-lock.yaml
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install the Android SDK and NDK
+        uses: android-actions/setup-android@v3
+      - name: Install the NDK
+        run: |
+          yes | sdkmanager --licenses > /dev/null
+          sdkmanager --install "ndk;28.2.13676358" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
+      - name: Install the web dependencies
+        working-directory: crates/gui
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the APK
+        run: ./scripts/android.sh
+
+      - name: Collect the file
+        shell: bash
+        run: |
+          mkdir out
+          cp crates/gui/android/app/build/outputs/apk/debug/app-debug.apk \
+            "out/FlaCon-${GITHUB_REF_NAME}-android.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/*
+
   publish:
-    needs: [build, gui]
+    needs: [build, gui, android]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:

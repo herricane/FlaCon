@@ -1,6 +1,9 @@
-// Calls into the Rust side (src-tauri/src/lib.rs). Outside Tauri (plain browser, Playwright
-// checks) a simulated backend stands in, so the UI can be developed and tested without the app.
+// Calls into the Rust side: src-tauri/src/lib.rs on the desktop, and on Android the Capacitor
+// plugin in android/app (over crates/ffi), which offers the same commands. Elsewhere (plain
+// browser, Playwright checks) a simulated backend stands in, so the UI can be developed and tested
+// without the app.
 
+import { Capacitor, registerPlugin } from "@capacitor/core"
 import { getVersion } from "@tauri-apps/api/app"
 import { invoke } from "@tauri-apps/api/core"
 import { listen } from "@tauri-apps/api/event"
@@ -50,6 +53,8 @@ export function isCmdError(e: unknown): e is CmdError {
 }
 
 export const inTauri = "__TAURI_INTERNALS__" in window
+/** The Android app (Capacitor WebView). No tray, windows, autostart or in-place updates there. */
+export const inAndroid = Capacitor.getPlatform() === "android"
 
 /**
  * Which window this is: the main window, or the small panel opened from the menu bar / tray icon.
@@ -77,6 +82,10 @@ export interface TrayLabels {
  * "panel-shown" (the tray panel opened). Returns the unsubscribe function.
  */
 export function onBackend<T = unknown>(event: string, handler: (payload: T) => void): () => void {
+  if (inAndroid) {
+    const sub = native.addListener(event, (payload) => handler(payload as T))
+    return () => void sub.then((s) => s.remove())
+  }
   if (!inTauri) return () => {}
   const un = listen<T>(event, (e) => handler(e.payload))
   return () => void un.then((f) => f())
@@ -124,6 +133,58 @@ const tauriApi: Api = {
   setTrayLabels: (labels) => invoke("set_tray_labels", { labels }),
   hideDock: () => invoke("hide_dock"),
   setHideDock: (on) => invoke("set_hide_dock", { on }),
+}
+
+// ---- Android: android/app/src/main/java/io/github/herricane/flacon/FlaConPlugin.kt ----
+
+interface NativeFlaCon {
+  settings(): Promise<Settings>
+  setPlatform(o: { platform: Platform }): Promise<void>
+  setPort(o: { port: number }): Promise<void>
+  setBypassTun(o: { on: boolean }): Promise<void>
+  consoleHost(): Promise<{ host: string | null }>
+  version(): Promise<{ version: string }>
+  status(): Promise<Status>
+  start(): Promise<Status>
+  stop(): Promise<void>
+  quit(): Promise<void>
+  addListener(event: string, handler: (payload: unknown) => void): Promise<{ remove: () => Promise<void> }>
+}
+
+const native = registerPlugin<NativeFlaCon>("FlaCon")
+
+/** The plugin rejects with the desktop's error code and the detail as the message. */
+async function cmd<T>(p: Promise<T>): Promise<T> {
+  try {
+    return await p
+  } catch (e) {
+    const { code, message } = e as { code?: string; message?: string }
+    const known = ["port_in_use", "listen_failed", "running", "invalid", "config"]
+    throw {
+      code: (code && known.includes(code) ? code : "other") as CmdError["code"],
+      detail: message ?? String(e),
+    } satisfies CmdError
+  }
+}
+
+const androidApi: Api = {
+  settings: () => cmd(native.settings()),
+  setPlatform: (platform) => cmd(native.setPlatform({ platform })),
+  setPort: (port) => cmd(native.setPort({ port })),
+  setBypassTun: (on) => cmd(native.setBypassTun({ on })),
+  consoleHost: async () => (await cmd(native.consoleHost())).host,
+  version: async () => (await cmd(native.version())).version,
+  status: () => cmd(native.status()),
+  start: () => cmd(native.start()),
+  stop: () => cmd(native.stop()),
+  quit: () => cmd(native.quit()),
+  // Desktop-only: the window, tray and Dock
+  startHidden: async () => false,
+  openMain: async () => {},
+  quitApp: () => cmd(native.quit()),
+  setTrayLabels: async () => {},
+  hideDock: async () => false,
+  setHideDock: async () => {},
 }
 
 // ---- Simulated backend (browser only) ----
@@ -210,4 +271,4 @@ function mockApi(): Api {
   }
 }
 
-export const api: Api = inTauri ? tauriApi : mockApi()
+export const api: Api = inTauri ? tauriApi : inAndroid ? androidApi : mockApi()

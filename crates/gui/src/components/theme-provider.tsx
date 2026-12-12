@@ -1,7 +1,8 @@
-import * as React from "react"
+import { SystemBars, SystemBarsStyle } from "@capacitor/core"
 import { getCurrentWindow } from "@tauri-apps/api/window"
+import * as React from "react"
 
-import { inTauri } from "@/lib/api"
+import { inAndroid, inTauri } from "@/lib/api"
 
 type Theme = "dark" | "light" | "system"
 type ResolvedTheme = "dark" | "light"
@@ -117,6 +118,12 @@ export function ThemeProvider({
       void getCurrentWindow()
         .setTheme(theme === "system" ? null : theme)
         .catch(() => {})
+    }
+    // Android: status bar icons contrast with the UI behind them (Default follows the system)
+    if (inAndroid) {
+      const style =
+        theme === "dark" ? SystemBarsStyle.Dark : theme === "light" ? SystemBarsStyle.Light : SystemBarsStyle.Default
+      void SystemBars.setStyle({ style }).catch(() => {})
     }
   }, [theme])
 

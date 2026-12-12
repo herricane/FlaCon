@@ -8,7 +8,7 @@
 |---|---|---|
 | 主机 | Switch → PS4/PS5 | Xbox（DNS 模式，暂不做） |
 | 接入方式 | HTTP 代理（CONNECT 透传 + 明文 HTTP 转发） | DNS 模式 |
-| 终端 | 桌面 CLI（Win/Mac/Linux）、桌面 GUI（Tauri 2，含菜单栏 / 托盘，已完成） | Android 原生（Compose + uniffi） |
+| 终端 | 桌面 CLI（Win/Mac/Linux）、桌面 GUI（Tauri 2，含菜单栏 / 托盘，已完成） | Android（Capacitor 复用 React 界面 + uniffi） |
 | 不做 | iOS、UDP 联机加速、MITM | — |
 | 语言 | 代码、注释、日志/CLI 输出、README 用英文（中文 README 见 `README.zh-CN.md`，两者同步更新）；开发计划用中文 | GUI 中英双语，默认跟随系统语言，可手动切换 |
 | 运行环境 | 假定运行 FlaCon 的设备**没有**开启系统代理 / TUN 虚拟网卡类软件 | 高阶功能：与代理软件共存（见下） |
@@ -43,7 +43,7 @@
 - 已实现，CI 能编译通过，但还没在真实代理软件下测过。
 - Linux 的 `SO_BINDTOIFINDEX` 可能需要 `CAP_NET_RAW`；绑定失败时会提示一次，然后回退为普通连接。
 
-**Android（阶段 5 移植时）**
+**Android（已实现，见「Android」一节）**
 - 代理 App（Clash Meta for Android 等）都基于 `VpnService`，相当于 TUN，没有"系统代理 / TUN"之分。
 - 普通 App 不能绑定网卡（`SO_BINDTODEVICE` 需要 `CAP_NET_RAW`）。
 - 做法：
@@ -107,7 +107,7 @@ crates/core   config / matcher / discovery / prober / selector / proxy / upstrea
 crates/cli    clap：run / probe / discover / status
 data/         platforms.toml（域名池）、seeds.json（种子 IP）
 ```
-后续：`crates/ffi`（uniffi，供 Android 使用）、`apps/gui`（Tauri 桌面）、`apps/android`。
+`crates/ffi` 一遍 uniffi 把 `flacon-core` 暴露给 Android；`crates/gui` 一套 React 界面同时供 Tauri 桌面和 Capacitor 安卓外壳使用（`crates/gui/android`）。
 
 ## 阶段
 发布流程已提前搭好：推送 `v*` 标签后 GitHub Actions 自动构建并发布到 Releases（`-alpha` 等带横线的版本标为预发布）：
@@ -124,7 +124,7 @@ data/         platforms.toml（域名池）、seeds.json（种子 IP）
 | 3 | PS 域名池（平台 ID `ps`）、明文 HTTP keep-alive、HTTP 组按建连测速；SOCKS5 上游挪到“与代理软件共存”高阶功能 | PS 真机实测 | 功能完成，真机待测 |
 | 4 | Tauri 桌面 GUI | Win/Mac 启停、实时状态 | macOS 已实测；Windows / Ubuntu 待测 |
 | 4.5 | 官网、自动更新、种子自动更新、菜单栏 / 托盘 | 见下面各节 | 官网 ✅、种子自动更新 ✅、自动更新 ✅（alpha.6 → alpha.7 实测成功），菜单栏 / 托盘 ✅（2026-12-10，见「菜单栏 / 托盘」） |
-| 5 | uniffi + Android Compose（前台服务） | 真机联调 | 未开始 |
+| 5 | uniffi + Android（Capacitor 复用 React 界面、前台服务、通知栏停止） | 真机联调 | APK 可构建，真机待测 |
 | 6 | 远程配置 + 镜像、合规声明、安装包 | 正式版 GitHub Release | 远程配置 ✅（2026-12-10，见「远程配置」）；其余未开始（不做签名公证，见「决定」） |
 
 ## 待测试（用户实测，2026-12-09 起）

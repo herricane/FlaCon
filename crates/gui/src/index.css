@@ -146,6 +146,14 @@
   html.translucent body {
     background: transparent;
   }
+  /* Android: the whole screen, so the safe areas (status bar, cutout, gesture bar) become padding.
+     Capacitor's SystemBars sets these variables on Android 15+; env() covers older WebViews. */
+  html.android {
+    --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+    --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+    --safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  }
   /* The app reads like a native window, not a web page */
   input, textarea, [data-selectable] {
     user-select: text;
