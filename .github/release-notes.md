@@ -1,5 +1,3 @@
-大多数人要的是桌面版。它在 [flacon.top](https://flacon.top) 上也有，国内访问更快。
-
 ### 下载哪个文件
 
 | 系统 | 文件 |
@@ -7,6 +5,7 @@
 | macOS（Apple 芯片和 Intel 通用） | `FlaCon-{TAG}-macos-universal.dmg` |
 | Windows 10 / 11 | `FlaCon-{TAG}-windows-x86_64-setup.exe` |
 | Ubuntu / Debian | `FlaCon-{TAG}-linux-amd64.deb` |
+| 安卓 7.0 及以上 | `FlaCon-{TAG}-android.apk` |
 
 ### 其它文件
 
@@ -18,8 +17,6 @@
 
 ---
 
-Most people want the desktop app. It's also on [flacon.top](https://flacon.top), which is quicker to reach from mainland China.
-
 ### Which file to download
 
 | System | Download |
@@ -27,6 +24,7 @@ Most people want the desktop app. It's also on [flacon.top](https://flacon.top),
 | macOS (Apple silicon and Intel) | `FlaCon-{TAG}-macos-universal.dmg` |
 | Windows 10 / 11 | `FlaCon-{TAG}-windows-x86_64-setup.exe` |
 | Ubuntu / Debian | `FlaCon-{TAG}-linux-amd64.deb` |
+| Android 7.0 and later | `FlaCon-{TAG}-android.apk` |
 
 ### Other files
 

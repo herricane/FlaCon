@@ -42,6 +42,8 @@ jobs:
           cp -r website site
           mkdir site/dl
           gh release download "$tag" --dir site/dl --pattern 'FlaCon-*'
+          # The site offers the desktop app only; the APK stays on GitHub Releases for now.
+          rm -f site/dl/*.apk
           ls -l site/dl
           python3 - "$tag" <<'EOF'
           import json, os, sys

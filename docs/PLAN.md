@@ -112,7 +112,8 @@ data/         platforms.toml（域名池）、seeds.json（种子 IP）
 ## 阶段
 发布流程已提前搭好：推送 `v*` 标签后 GitHub Actions 自动构建并发布到 Releases（`-alpha` 等带横线的版本标为预发布）：
 - 命令行：macOS（universal）、Windows、Linux（musl 静态）二进制；
-- 桌面版：macOS universal `.dmg`、Windows NSIS `-setup.exe`、Ubuntu / Debian `.deb`（不做 AppImage 和 `.msi`）。
+- 桌面版：macOS universal `.dmg`、Windows NSIS `-setup.exe`、Ubuntu / Debian `.deb`（不做 AppImage 和 `.msi`）；
+- 安卓版：未签名的 debug APK（`assembleDebug`），只放在 GitHub Releases，官网暂不提供。
 
 启动时各组并行测速，约 3 秒全部选点完成。
 
@@ -132,7 +133,7 @@ data/         platforms.toml（域名池）、seeds.json（种子 IP）
 - [ ] **Switch 2 真机对比（alpha.9 起）**：alpha.7 实测发现 Switch 2 的游戏下载可能走 Akamai / Fastly / CloudFront 任一家，alpha.9 才全部支持。确认域名日志里下载域名属于 `switch2-*` 组，再做开 / 关对比。2026-12-10 实测：《守望先锋》下载走了 `switch2-atum`（Akamai），约 20+ MB/s（Wi-Fi，千兆宽带），还缺不开代理的对照。alpha.14 起桌面版写 `flacon.log`（选中的节点、每次 ≥1 MB 下载的节点和速度、下载中每 30 秒的平均速度），下次对比看这个文件。
 - [ ] **设置里的新开关（alpha.9 起）**：后台运行（关窗口后程序坞图标仍在、点击可恢复）、自动加速、开机启动（后台打开不弹窗）、加速中 Cmd+Q 的确认框。
 - [ ] **菜单栏 / 托盘（alpha.10 起）**：macOS 已在本机用模拟点击验证过面板弹出 / 收起、开始 / 停止同步、右键菜单、隐藏程序坞图标。待测：Windows 托盘（左键面板位置、右键菜单、关窗口后从托盘恢复、再次打开唤出已运行实例）、Ubuntu 托盘菜单。
-- [ ] **Switch 真机下载对比**：同一游戏开 / 关代理交替下载几次，记录用时（方法见 README「Help test FlaCon」）。结果用于官网和推广。
+- [ ] **Switch 真机下载对比**：同一游戏开 / 关代理交替下载几次，记录用时（方法见 README「How do I measure whether it helps?」）。结果用于官网和推广。
 - [ ] **PS4 / PS5 真机**：能否连上、下载是否走优选节点、域名日志里有没有漏掉的下载域名。
 - [ ] **Ubuntu `.deb`**：安装、启动；展开 / 收起「详细信息」时窗口高度能否跟着变（GTK 下不可调大小窗口的 `setSize` 没验证过）；主机能否连上。
 - [ ] **Windows 桌面版**：安装（SmartScreen）、防火墙提示、启停、窗口高度。
