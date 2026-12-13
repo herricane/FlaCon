@@ -83,55 +83,6 @@ FlaCon only chooses **where** your console's downloads come from. It never chang
 - **What stays on disk**: your settings, and a **domain log** that lists the domain names the console accessed (not addresses or content), to help find domains worth accelerating. Turn it off with `flacon config set domain_log ""`. The app also keeps `flacon.log` in the same folder: the nodes it chose, and the size and speed of each download (host names only, never what was downloaded). It's capped at about 4 MB.
 - **Who can use the proxy**: devices on your local network, with no password; connections from public internet addresses are refused. Stop FlaCon when you're done, and don't run it on a public network such as a café's Wi-Fi.
 
-## FAQ
-
-### The console's connection test fails, or it can't connect to the proxy
-- Make sure FlaCon is running (the ring is on), the console and the computer are on the same router, and it isn't a guest network or Wi-Fi with AP isolation.
-- Check that the Server and Port on the console match the app. The computer's IP can change after switching networks or restarting the router.
-- Allow FlaCon through the firewall. macOS: System Settings → Network → Firewall. Windows: allow "Private networks" when prompted, or in Windows Security → Firewall → Allow an app.
-
-### "Port 8080 is used by another program."
-Pick another port in Settings → Proxy port (command line: `flacon config set port 8081`), and change the port on the console too. The app and the command line share the same settings.
-
-### The console can't go online after FlaCon stops
-That's how a proxy works: all of the console's traffic goes through it. Turn the console's proxy setting back off.
-
-### The speed doesn't look faster
-FlaCon helps most when your DNS hands the console a slow or far-away node. If your ISP's DNS already picks a good one, there's less to gain, and it can't help when the bottleneck is elsewhere on the way. To compare properly, see [How do I measure whether it helps?](#how-do-i-measure-whether-it-helps)
-
-### Does it work with Clash or Surge?
-Yes, and you usually don't need to change anything.
-- **System proxy**: no effect, since FlaCon doesn't use the system proxy settings and connects to CDN nodes directly.
-- **TUN / virtual adapter mode**: the proxy software would take over all traffic, which makes probing meaningless and could send downloads through its proxy servers. FlaCon detects this and connects to CDN nodes through the physical network interface (Wi-Fi / Ethernet) instead, the same way proxy software keeps its own traffic out of its TUN. Everything else the console does (signing in, the store, …) still follows the proxy software's rules. The app's **Details** panel says when the bypass is active.
-
-To turn the bypass off, switch off **Go around proxy software (TUN)** in the app's Settings, or run `flacon config set network.bypass_tun off`. If the wrong interface is picked, name it with `flacon config set network.interface en0` (on Windows, the adapter name such as `Wi-Fi`). On Android every proxy app is a VPN, so instead add FlaCon to that app's list of apps that bypass it.
-
-### A warning says system DNS returned a non-public address
-Proxy software is in TUN / fake-IP mode, but FlaCon couldn't bypass it (the bypass is off, or no physical interface was found). See [Does it work with Clash or Surge?](#does-it-work-with-clash-or-surge)
-
-### How do I measure whether it helps?
-Consoles don't show a reliable live speed, so compare **the time it takes to download the same game**:
-1. Pick a game or demo of a few GB. If it's installed, delete the software (not the save data), then download it again.
-2. Download it once **without the proxy** and time it, or note the progress after 2 minutes.
-3. Delete it, **turn the proxy on**, download again and time it the same way.
-4. Ideally **alternate a few times** (off → on → off → on). Network speed varies over the day, and the CDN may have the content cached the second time, so a single comparison isn't reliable.
-
-The app's ring shows the throughput passing through FlaCon as a reference; with the command line, it's printed every 5 seconds, and `flacon status` in another terminal shows connections, traffic per domain and the nodes in use.
-
-### What should I send with a bug report?
-Open an [issue](https://github.com/herricane/FlaCon/issues) with:
-1. Download time (or speed) with and without the proxy, and your console model.
-2. The **domain log** `flacon-domains.log`, next to the config file (`flacon config get domain_log` prints the path). It lists the domains the console accessed through the proxy, one per line as `time(UTC)  domain  group`, where `-` means not accelerated yet.
-3. With the app, `flacon.log` from the same folder; with the command line, the output of `flacon status`.
-
-### What isn't finished yet?
-- Nodes are selected by latency (connect + handshake for HTTPS, connect for plain HTTP). Real download rates are recorded and shown, but don't affect selection yet.
-- Only connection failures are detected. A node that connects but downloads slowly is only replaced at the next re-probe.
-- PS4 / PS5 support hasn't been tested on a real console, so its domain list may be incomplete.
-- Bypassing proxy software's TUN mode is tested with Clash on macOS; on Windows and Linux it's built but not yet tried against real proxy software.
-- Nothing is code-signed or notarized, so macOS and Windows warn on first launch.
-- The Android app is built but hasn't been tested on a phone yet.
-
 ## How it works
 
 1. **Candidate nodes**: for each group of accelerated domains (e.g. `atum.hac.lp1.d4c.nintendo.net`, which the Switch uses to download games), candidate IPs come from three sources: system DNS, the built-in seeds in `data/seeds.json`, and **multi-region discovery** at runtime. Discovery queries DNS over HTTPS (AliDNS and DNSPod) with the subnet of each region attached (ECS). The CDN answers with edge nodes local to that subnet, which yields nodes across Chinese provinces and ISPs and abroad.
@@ -223,8 +174,59 @@ Settings live in `flacon.toml` in your user config directory, shared by the app 
 | Windows | `%APPDATA%\FlaCon\flacon.toml` |
 | Linux | `~/.config/FlaCon/flacon.toml` |
 
+## FAQ
+
+### The console's connection test fails, or it can't connect to the proxy
+- Make sure FlaCon is running (the ring is on), the console and the computer are on the same router, and it isn't a guest network or Wi-Fi with AP isolation.
+- Check that the Server and Port on the console match the app. The computer's IP can change after switching networks or restarting the router.
+- Allow FlaCon through the firewall. macOS: System Settings → Network → Firewall. Windows: allow "Private networks" when prompted, or in Windows Security → Firewall → Allow an app.
+
+### "Port 8080 is used by another program."
+Pick another port in Settings → Proxy port (command line: `flacon config set port 8081`), and change the port on the console too. The app and the command line share the same settings.
+
+### The console can't go online after FlaCon stops
+That's how a proxy works: all of the console's traffic goes through it. Turn the console's proxy setting back off.
+
+### The speed doesn't look faster
+FlaCon helps most when your DNS hands the console a slow or far-away node. If your ISP's DNS already picks a good one, there's less to gain, and it can't help when the bottleneck is elsewhere on the way. To compare properly, see [How do I measure whether it helps?](#how-do-i-measure-whether-it-helps)
+
+### Does it work with Clash or Surge?
+Yes, and you usually don't need to change anything.
+- **System proxy**: no effect, since FlaCon doesn't use the system proxy settings and connects to CDN nodes directly.
+- **TUN / virtual adapter mode**: the proxy software would take over all traffic, which makes probing meaningless and could send downloads through its proxy servers. FlaCon detects this and connects to CDN nodes through the physical network interface (Wi-Fi / Ethernet) instead, the same way proxy software keeps its own traffic out of its TUN. Everything else the console does (signing in, the store, …) still follows the proxy software's rules. The app's **Details** panel says when the bypass is active.
+
+To turn the bypass off, switch off **Go around proxy software (TUN)** in the app's Settings, or run `flacon config set network.bypass_tun off`. If the wrong interface is picked, name it with `flacon config set network.interface en0` (on Windows, the adapter name such as `Wi-Fi`). On Android every proxy app is a VPN, so instead add FlaCon to that app's list of apps that bypass it.
+
+### A warning says system DNS returned a non-public address
+Proxy software is in TUN / fake-IP mode, but FlaCon couldn't bypass it (the bypass is off, or no physical interface was found). See [Does it work with Clash or Surge?](#does-it-work-with-clash-or-surge)
+
+### How do I measure whether it helps?
+Consoles don't show a reliable live speed, so compare **the time it takes to download the same game**:
+1. Pick a game or demo of a few GB. If it's installed, delete the software (not the save data), then download it again.
+2. Download it once **without the proxy** and time it, or note the progress after 2 minutes.
+3. Delete it, **turn the proxy on**, download again and time it the same way.
+4. Ideally **alternate a few times** (off → on → off → on). Network speed varies over the day, and the CDN may have the content cached the second time, so a single comparison isn't reliable.
+
+The app's ring shows the throughput passing through FlaCon as a reference; with the command line, it's printed every 5 seconds, and `flacon status` in another terminal shows connections, traffic per domain and the nodes in use.
+
+### What should I send with a bug report?
+Open an [issue](https://github.com/herricane/FlaCon/issues) with:
+1. Download time (or speed) with and without the proxy, and your console model.
+2. The **domain log** `flacon-domains.log`, next to the config file (`flacon config get domain_log` prints the path). It lists the domains the console accessed through the proxy, one per line as `time(UTC)  domain  group`, where `-` means not accelerated yet.
+3. With the app, `flacon.log` from the same folder; with the command line, the output of `flacon status`.
+
+### What isn't finished yet?
+- Nodes are selected by latency (connect + handshake for HTTPS, connect for plain HTTP). Real download rates are recorded and shown, but don't affect selection yet.
+- Only connection failures are detected. A node that connects but downloads slowly is only replaced at the next re-probe.
+- PS4 / PS5 support hasn't been tested on a real console, so its domain list may be incomplete.
+- Bypassing proxy software's TUN mode is tested with Clash on macOS; on Windows and Linux it's built but not yet tried against real proxy software.
+- Nothing is code-signed or notarized, so macOS and Windows warn on first launch.
+- The Android app is built but hasn't been tested on a phone yet.
+
+## Development
+
+FlaCon is written in Rust. `cargo build --release` builds the command line at `target/release/flacon`; `cargo test --workspace` runs the tests, and `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --all` keep it tidy. The desktop and Android apps need Node.js and pnpm as well; see [crates/gui/README.md](crates/gui/README.md) (the APK is built by `scripts/android.sh`). The website ([flacon.top](https://flacon.top)) is plain static files in `website/`. Design notes are in [docs/design/DESIGN.md](docs/design/DESIGN.md) and the development plan in [docs/PLAN.md](docs/PLAN.md) (in Chinese).
+
 ## License
 
 [MIT](LICENSE)
-
-FlaCon is written in Rust. `cargo build --release` builds the command line at `target/release/flacon`; `cargo test --workspace` runs the tests, and `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --all` keep it tidy. The desktop and Android apps need Node.js and pnpm as well; see [crates/gui/README.md](crates/gui/README.md) (the APK is built by `scripts/android.sh`). The website ([flacon.top](https://flacon.top)) is plain static files in `website/`. Design notes are in [docs/design/DESIGN.md](docs/design/DESIGN.md) and the development plan in [docs/PLAN.md](docs/PLAN.md) (in Chinese).

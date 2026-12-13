@@ -83,55 +83,6 @@ FlaCon 只决定主机的下载**从哪里来**，从不改变下载的**内容*
 - **保存在本地的内容**：你的设置，以及一份**域名日志**，记录主机访问过的域名（不含地址和内容），用来找出值得加速的域名。用 `flacon config set domain_log ""` 关闭。App 还会在同一目录写一份 `flacon.log`：选中了哪些节点、每次下载的大小和速度（只记域名，不记下载了什么），最多占用约 4 MB。
 - **谁能用这个代理**：局域网里的设备都可以用，没有密码；来自公网地址的连接会被拒绝。用完请停止 FlaCon，也不要在咖啡店 Wi-Fi 这类公共网络上运行。
 
-## 常见问题
-
-### 主机连接测试失败 / 无法连接到代理
-- 确认 FlaCon 正在运行（圆环是亮的），主机和电脑接在同一台路由器上，且不是访客网络或开了 AP 隔离的 Wi-Fi。
-- 确认主机上填的服务器和端口与 App 里显示的一致。电脑换了网络或重启路由器后 IP 可能会变。
-- 让防火墙放行 FlaCon。macOS：系统设置 → 网络 → 防火墙。Windows：弹出提示时允许"专用网络"，或在 Windows 安全中心 → 防火墙 → 允许应用通过防火墙 里设置。
-
-### 提示"端口 8080 被其它程序占用"
-在 设置 → 代理端口 里换一个端口（命令行：`flacon config set port 8081`），主机上的端口也要一起改。App 和命令行共用同一份设置。
-
-### 停止 FlaCon 后主机上不了网
-这是代理的特性：主机所有流量都要经过它。把主机的代理服务器设置关掉即可。
-
-### 速度看起来没变快
-当你的 DNS 给主机分配了慢的或很远的节点时，FlaCon 的效果最明显；如果运营商 DNS 本来就分配得不错，提升空间就小，瓶颈也不一定在选路这一段。想准确对比，见[怎么测有没有变快](#怎么测有没有变快)。
-
-### 能配合 Clash 或 Surge 用吗
-能，一般什么都不用改。
-- **系统代理**：没有影响。FlaCon 不使用系统代理设置，直接连接 CDN 节点。
-- **TUN / 虚拟网卡模式**：代理软件会接管所有流量，这样测速就没有意义，下载也可能被送到代理服务器绕路。FlaCon 会检测到这种情况，改为通过物理网卡（Wi-Fi / 网线）连接 CDN 节点，代理软件自己也是用这种方式绕开 TUN 的。主机的其它流量（登录、商店等）仍按代理软件的规则走。生效时 App 的**详细信息**里会有提示。
-
-要关闭绕开功能，在 App 的设置里关掉**绕开代理软件（TUN）**，或运行 `flacon config set network.bypass_tun off`。如果选错了网卡，用 `flacon config set network.interface en0` 指定（Windows 上填网卡名，比如 `Wi-Fi` 或 `WLAN`）。安卓上代理 App 都是 VPN，改成把 FlaCon 加进那个 App 的「绕过 / 不代理的应用」列表。
-
-### 提示系统 DNS 返回了非公网地址
-代理软件开着 TUN / fake-IP 模式，但 FlaCon 没能绕开它（绕开功能被关掉了，或没找到物理网卡）。见[能配合 Clash 或 Surge 用吗](#能配合-clash-或-surge-用吗)。
-
-### 怎么测有没有变快
-主机不显示可靠的实时速度，所以用**下载同一个游戏的耗时**来对比：
-1. 选一个几 GB 的游戏或体验版。已经装过的先删除软件（不是删除存档），再重新下载。
-2. **不开代理**下载一次并计时，或者记下下载 2 分钟后的进度。
-3. 删除后**开启代理**再下载一次，同样计时。
-4. 最好**交替重复几次**（不开 → 开 → 不开 → 开）。网速随时段波动，CDN 也可能在第二次下载时已经有缓存，单次对比不可靠。
-
-App 的圆环里实时显示经过 FlaCon 的速度，可以作为参考；用命令行时每 5 秒打印一次，另开一个终端运行 `flacon status` 还能看到连接数、各域名的流量和正在用的节点。
-
-### 反馈问题时请附上什么
-发到 [issue](https://github.com/herricane/FlaCon/issues)，附上：
-1. 开、关代理的下载耗时（或速度）对比，以及主机型号。
-2. **域名日志** `flacon-domains.log`，和配置文件在同一个目录（`flacon config get domain_log` 会打印完整路径）。它记录了主机经过代理访问的域名，每行格式是 `时间(UTC)  域名  所属加速组`，`-` 表示还没加速。
-3. 用 App 时附上同一目录里的 `flacon.log`；用命令行时附上 `flacon status` 的输出。
-
-### 还有哪些没做完
-- 选点依据的是延迟（HTTPS 用建连 + 握手，明文 HTTP 用建连）；真实下载速率目前只统计、展示，还不参与选点。
-- 只能发现连不上的故障；节点能连上但下载很慢，要等下一轮重测才会被换掉。
-- PS4 / PS5 支持还没在真机上测试过，域名列表可能不完整。
-- 绕开代理软件 TUN 模式的功能已在 macOS + Clash 上实测；Windows 和 Linux 上已实现，但还没在真实代理软件下测过。
-- 桌面版还没有代码签名和公证，macOS 和 Windows 首次打开会有安全提示。
-- 安卓版已能构建出安装包，但还没在手机上实测。
-
 ## 工作原理
 
 1. **候选节点**：每组加速域名（例如 Switch 下载游戏用的 `atum.hac.lp1.d4c.nintendo.net`）的候选 IP 有三个来源：系统 DNS、内置种子 `data/seeds.json`，以及运行时的**多地区节点发现**。节点发现通过 DoH（加密 DNS，阿里 AliDNS 和腾讯 DNSPod）带上各地区网段（ECS）查询，CDN 会按网段返回当地的边缘节点，这样就能收集到不同省份、运营商甚至海外的节点。
@@ -223,8 +174,59 @@ flacon config unset port            # 恢复默认
 | Windows | `%APPDATA%\FlaCon\flacon.toml` |
 | Linux | `~/.config/FlaCon/flacon.toml` |
 
+## 常见问题
+
+### 主机连接测试失败 / 无法连接到代理
+- 确认 FlaCon 正在运行（圆环是亮的），主机和电脑接在同一台路由器上，且不是访客网络或开了 AP 隔离的 Wi-Fi。
+- 确认主机上填的服务器和端口与 App 里显示的一致。电脑换了网络或重启路由器后 IP 可能会变。
+- 让防火墙放行 FlaCon。macOS：系统设置 → 网络 → 防火墙。Windows：弹出提示时允许"专用网络"，或在 Windows 安全中心 → 防火墙 → 允许应用通过防火墙 里设置。
+
+### 提示"端口 8080 被其它程序占用"
+在 设置 → 代理端口 里换一个端口（命令行：`flacon config set port 8081`），主机上的端口也要一起改。App 和命令行共用同一份设置。
+
+### 停止 FlaCon 后主机上不了网
+这是代理的特性：主机所有流量都要经过它。把主机的代理服务器设置关掉即可。
+
+### 速度看起来没变快
+当你的 DNS 给主机分配了慢的或很远的节点时，FlaCon 的效果最明显；如果运营商 DNS 本来就分配得不错，提升空间就小，瓶颈也不一定在选路这一段。想准确对比，见[怎么测有没有变快](#怎么测有没有变快)。
+
+### 能配合 Clash 或 Surge 用吗
+能，一般什么都不用改。
+- **系统代理**：没有影响。FlaCon 不使用系统代理设置，直接连接 CDN 节点。
+- **TUN / 虚拟网卡模式**：代理软件会接管所有流量，这样测速就没有意义，下载也可能被送到代理服务器绕路。FlaCon 会检测到这种情况，改为通过物理网卡（Wi-Fi / 网线）连接 CDN 节点，代理软件自己也是用这种方式绕开 TUN 的。主机的其它流量（登录、商店等）仍按代理软件的规则走。生效时 App 的**详细信息**里会有提示。
+
+要关闭绕开功能，在 App 的设置里关掉**绕开代理软件（TUN）**，或运行 `flacon config set network.bypass_tun off`。如果选错了网卡，用 `flacon config set network.interface en0` 指定（Windows 上填网卡名，比如 `Wi-Fi` 或 `WLAN`）。安卓上代理 App 都是 VPN，改成把 FlaCon 加进那个 App 的「绕过 / 不代理的应用」列表。
+
+### 提示系统 DNS 返回了非公网地址
+代理软件开着 TUN / fake-IP 模式，但 FlaCon 没能绕开它（绕开功能被关掉了，或没找到物理网卡）。见[能配合 Clash 或 Surge 用吗](#能配合-clash-或-surge-用吗)。
+
+### 怎么测有没有变快
+主机不显示可靠的实时速度，所以用**下载同一个游戏的耗时**来对比：
+1. 选一个几 GB 的游戏或体验版。已经装过的先删除软件（不是删除存档），再重新下载。
+2. **不开代理**下载一次并计时，或者记下下载 2 分钟后的进度。
+3. 删除后**开启代理**再下载一次，同样计时。
+4. 最好**交替重复几次**（不开 → 开 → 不开 → 开）。网速随时段波动，CDN 也可能在第二次下载时已经有缓存，单次对比不可靠。
+
+App 的圆环里实时显示经过 FlaCon 的速度，可以作为参考；用命令行时每 5 秒打印一次，另开一个终端运行 `flacon status` 还能看到连接数、各域名的流量和正在用的节点。
+
+### 反馈问题时请附上什么
+发到 [issue](https://github.com/herricane/FlaCon/issues)，附上：
+1. 开、关代理的下载耗时（或速度）对比，以及主机型号。
+2. **域名日志** `flacon-domains.log`，和配置文件在同一个目录（`flacon config get domain_log` 会打印完整路径）。它记录了主机经过代理访问的域名，每行格式是 `时间(UTC)  域名  所属加速组`，`-` 表示还没加速。
+3. 用 App 时附上同一目录里的 `flacon.log`；用命令行时附上 `flacon status` 的输出。
+
+### 还有哪些没做完
+- 选点依据的是延迟（HTTPS 用建连 + 握手，明文 HTTP 用建连）；真实下载速率目前只统计、展示，还不参与选点。
+- 只能发现连不上的故障；节点能连上但下载很慢，要等下一轮重测才会被换掉。
+- PS4 / PS5 支持还没在真机上测试过，域名列表可能不完整。
+- 绕开代理软件 TUN 模式的功能已在 macOS + Clash 上实测；Windows 和 Linux 上已实现，但还没在真实代理软件下测过。
+- 桌面版还没有代码签名和公证，macOS 和 Windows 首次打开会有安全提示。
+- 安卓版已能构建出安装包，但还没在手机上实测。
+
+## 开发
+
+FlaCon 用 Rust 编写。`cargo build --release` 生成命令行版 `target/release/flacon`；`cargo test --workspace` 跑测试，`cargo clippy --workspace --all-targets -- -D warnings` 和 `cargo fmt --all` 保持代码整洁。桌面版和安卓版还需要 Node.js 和 pnpm，见 [crates/gui/README.md](crates/gui/README.md)（安卓 APK 由 `scripts/android.sh` 构建）。官网（[flacon.top](https://flacon.top)）是 `website/` 里的纯静态文件。App 的设计说明见 [docs/design/DESIGN.md](docs/design/DESIGN.md)，开发计划见 [docs/PLAN.md](docs/PLAN.md)。
+
 ## 许可证
 
 [MIT](LICENSE)
-
-FlaCon 用 Rust 编写。`cargo build --release` 生成命令行版 `target/release/flacon`；`cargo test --workspace` 跑测试，`cargo clippy --workspace --all-targets -- -D warnings` 和 `cargo fmt --all` 保持代码整洁。桌面版和安卓版还需要 Node.js 和 pnpm，见 [crates/gui/README.md](crates/gui/README.md)（安卓 APK 由 `scripts/android.sh` 构建）。官网（[flacon.top](https://flacon.top)）是 `website/` 里的纯静态文件。App 的设计说明见 [docs/design/DESIGN.md](docs/design/DESIGN.md)，开发计划见 [docs/PLAN.md](docs/PLAN.md)。
