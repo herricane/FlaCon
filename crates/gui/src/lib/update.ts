@@ -1,21 +1,25 @@
 // App updates. Builds for macOS and Windows install updates in place (Tauri updater, signed with the
-// project's own key; the manifest and packages are on flacon.top). The Ubuntu .deb and the Android
-// APK can't self-update, so there we only tell the user and open the website.
+// project's own key; the manifest and packages are on flacon.top). On Android the app downloads the
+// new APK and hands it to the system installer, which needs the user's confirmation. The Ubuntu
+// .deb can't self-update, so there we only tell the user and open the website.
 
 import { openUrl } from "@tauri-apps/plugin-opener"
 import { relaunch } from "@tauri-apps/plugin-process"
 import { check, type Update } from "@tauri-apps/plugin-updater"
 
-import { inAndroid, inTauri } from "@/lib/api"
+import { api, inAndroid, inTauri } from "@/lib/api"
 import { platform } from "@/lib/platform"
 
 export const SITE = "https://flacon.top"
 const MANIFEST = `${SITE}/update/latest.json`
 
+/** What happened after an in-app install: the installer opened, or Android still needs a permission. */
+export type InstallResult = "installer" | "permission"
+
 export interface Available {
   version: string
-  /** Missing where the app can't update itself (Linux, Android): send the user to the website. */
-  install?: (onProgress: (fraction: number | null) => void) => Promise<void>
+  /** Missing where the app can't update itself (Linux): send the user to the website. */
+  install?: (onProgress: (fraction: number | null) => void) => Promise<InstallResult | void>
 }
 
 /** Looks for a newer version; null if there is none or the check fails. */
@@ -30,7 +34,9 @@ export async function findUpdate(current: string): Promise<Available | null> {
     const res = await fetch(MANIFEST, { cache: "no-store" })
     if (!res.ok) return null
     const { version } = (await res.json()) as { version: string }
-    return newer(version, current) ? { version } : null
+    if (!newer(version, current)) return null
+    if (inAndroid) return { version, install: () => installAndroid(version) }
+    return { version }
   }
   const update = await check()
   return update ? { version: update.version, install: (p) => install(update, p) } : null
@@ -48,6 +54,11 @@ async function install(update: Update, onProgress: (fraction: number | null) => 
   })
   // Windows' installer closes the app itself; on macOS start the new version
   await relaunch()
+}
+
+/** Downloads the APK named in the manifest and opens Android's installer for it. */
+async function installAndroid(version: string): Promise<InstallResult> {
+  return api.installUpdate(`${SITE}/dl/FlaCon-v${version}-android.apk`)
 }
 
 async function fakeInstall(onProgress: (fraction: number | null) => void) {

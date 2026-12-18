@@ -113,7 +113,7 @@ data/         platforms.toml（域名池）、seeds.json（种子 IP）
 发布流程已提前搭好：推送 `v*` 标签后 GitHub Actions 自动构建并发布到 Releases（`-alpha` 等带横线的版本标为预发布）：
 - 命令行：macOS（universal）、Windows、Linux（musl 静态）二进制；
 - 桌面版：macOS universal `.dmg`、Windows NSIS `-setup.exe`、Ubuntu / Debian `.deb`（不做 AppImage 和 `.msi`）；
-- 安卓版：debug 签名的 APK（`assembleDebug`），GitHub Releases 和官网都提供（alpha.16 起官网下载区与安卓端首屏直接给 APK）。
+- 安卓版：用仓库里固定的预览签名密钥（`crates/gui/android/app/flacon-preview.p12`，仅用于预览，不进应用商店）签名的 APK（`assembleDebug`），GitHub Releases 和官网都提供（alpha.16 起官网下载区与安卓端首屏直接给 APK）。
 
 启动时各组并行测速，约 3 秒全部选点完成。
 
@@ -194,7 +194,7 @@ A1、A2、B1、B2、C1、C2 全部通过，就打 `0.2.0-beta.1`。D 组不阻�
 - **签名**：updater 用自己的密钥对（minisign）校验更新包，不需要苹果 / 微软证书。私钥存为 GitHub 密钥 `TAURI_SIGNING_PRIVATE_KEY`，并在本地备份；私钥丢失后，已安装的版本就再也收不到更新。
 - **产物**：发版时同时生成 macOS 的 `.app.tar.gz` 和 Windows 的 `-setup.exe`，以及各自的 `.sig`。官网工作流据此生成 `/update/latest.json`。macOS universal 包同时填 `darwin-aarch64` 和 `darwin-x86_64`。
 - **Linux**：updater 只支持 AppImage，不支持 `.deb`，所以 Ubuntu 上只提示有新版本，并打开官网下载。
-- **Android**：APK 不能自更新，和 Linux 走同一条路径：拉取 `latest.json`，有新版本时底栏显示「新版本 vX」，点击用浏览器打开 flacon.top（首屏直接给 APK）。目前每次 CI 构建都用新生成的 debug 签名，旧版本上直接装新 APK 会因签名不一致失败，需要先卸载；要真正做 App 内下载安装，得先固定签名并补原生安装逻辑（见「Android」一节）。
+- **Android**：拉取 `latest.json`，有新版本时底栏显示「新版本 vX」；点击后由原生代码（`FlaConPlugin.installUpdate`）下载 `/dl/FlaCon-vX-android.apk` 并调起系统安装器，用户确认安装即可，不跳浏览器。首次需要授予「安装未知应用」权限，插件会先跳到系统设置页，授权后再点一次即可。签名已固定为仓库里的 `flacon-preview.p12`，从下一个版本起可覆盖安装（alpha.16 及更早是 CI 每次新生成的 debug 密钥，需卸载一次）。
 - **交互**：启动时检查一次，之后每 6 小时检查一次，失败时静默。有新版本时，底栏版本号旁出现「新版本 vX」。点击后下载（显示进度）、安装并重启。正在加速时第一次点击只提示「更新会停止加速，再点一次」，确认后先停止加速再下载。Linux 上点击则打开官网。
 - **本地打包**：打安装包需要设置 `TAURI_SIGNING_PRIVATE_KEY`（见 `crates/gui/README.md`）；没有私钥时可以关掉 updater 产物再打包。
 - 第一个带自动更新的版本（alpha.6）发布后，要等到下一个版本发布，才能端到端验证升级。
@@ -218,7 +218,7 @@ A1、A2、B1、B2、C1、C2 全部通过，就打 `0.2.0-beta.1`。D 组不阻�
 - 加速跑在前台服务里（`ProxyService`），关掉界面或切走不会停；通知栏有「停止」按钮，状态栏用小图标。
 - 绕开代理 App（VPN）用 `install_socket_hook`：Kotlin 侧检测 VPN 并取底层 Wi-Fi 的 `Network`，对每个出站 socket 调 `Network.bindSocket`（见「后续高阶功能」）。
 - 图标与启动画面：自适应图标（`mipmap-anydpi-v26`）和旧式各密度图标、以及 splash 都由 `crates/gui/android/make_icons.py` 从 `crates/gui/app_icon.png` 生成（alpha.16 起替换掉 Capacitor 模板图标）。
-- 版本与更新：底栏版本号来自 `Cargo.toml`；更新检查走官网 `latest.json`（同桌面 Linux 逻辑），只提示「新版本 vX」，点击用浏览器打开 flacon.top 手动下载安装。APK 目前是 debug 签名，且 CI 每次构建都会重新生成签名密钥，所以旧版本上不能直接覆盖安装（签名不一致），需要先卸载。
+- 版本与更新：底栏版本号来自 `Cargo.toml`；更新检查走官网 `latest.json`，有新版本时底栏显示「新版本 vX」，点击后 App 内下载 APK 并调起系统安装器（`FlaConPlugin.installUpdate`，`FileProvider` + `REQUEST_INSTALL_PACKAGES`；未授权时跳到「安装未知应用」设置页）。签名固定在仓库的 `flacon-preview.p12`（预览用，公开密钥，不进商店），所以新版本能直接覆盖旧版本；alpha.16 及更早的 APK 是 CI 临时 debug 密钥签的，升级到第一个固定签名版本前要卸载一次。
 - 真机测试项见「待测试」C 组。
 
 ## 菜单栏 / 托盘（已实现，2026-12-10）

@@ -115,6 +115,7 @@ const en = {
     downloading: "Downloading…",
     progress: "Downloading {{pct}}%",
     failed: "Update failed. Try again",
+    permission: "Allow installs in Settings, then tap again",
     openSite: "Download it from flacon.top",
   },
   errors: {
@@ -232,6 +233,7 @@ const zhHans: Strings = {
     downloading: "正在下载…",
     progress: "正在下载 {{pct}}%",
     failed: "更新失败，点击重试",
+    permission: "请在设置里允许安装应用，再点一次",
     openSite: "前往 flacon.top 下载",
   },
   errors: {

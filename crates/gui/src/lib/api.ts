@@ -53,7 +53,7 @@ export function isCmdError(e: unknown): e is CmdError {
 }
 
 export const inTauri = "__TAURI_INTERNALS__" in window
-/** The Android app (Capacitor WebView). No tray, windows, autostart or in-place updates there. */
+/** The Android app (Capacitor WebView). No tray, windows or autostart; updates go through the system installer. */
 export const inAndroid = Capacitor.getPlatform() === "android"
 
 /**
@@ -114,6 +114,11 @@ export interface Api {
   /** macOS: menu bar icon only, no Dock icon. */
   hideDock(): Promise<boolean>
   setHideDock(on: boolean): Promise<void>
+  /**
+   * Android: download an update APK and open the system installer. Resolves "permission" when the
+   * user first has to allow installing apps in Settings.
+   */
+  installUpdate(url: string): Promise<"installer" | "permission">
 }
 
 const tauriApi: Api = {
@@ -133,6 +138,8 @@ const tauriApi: Api = {
   setTrayLabels: (labels) => invoke("set_tray_labels", { labels }),
   hideDock: () => invoke("hide_dock"),
   setHideDock: (on) => invoke("set_hide_dock", { on }),
+  // Desktop updates go through the Tauri updater (lib/update.ts)
+  installUpdate: async () => "installer",
 }
 
 // ---- Android: android/app/src/main/java/io/github/herricane/flacon/FlaConPlugin.kt ----
@@ -149,6 +156,7 @@ interface NativeFlaCon {
   stop(): Promise<void>
   quit(): Promise<void>
   addListener(event: string, handler: (payload: unknown) => void): Promise<{ remove: () => Promise<void> }>
+  installUpdate(o: { url: string }): Promise<{ status: "installer" | "permission" }>
 }
 
 const native = registerPlugin<NativeFlaCon>("FlaCon")
@@ -185,6 +193,7 @@ const androidApi: Api = {
   setTrayLabels: async () => {},
   hideDock: async () => false,
   setHideDock: async () => {},
+  installUpdate: async (url) => (await cmd(native.installUpdate({ url }))).status,
 }
 
 // ---- Simulated backend (browser only) ----
@@ -268,6 +277,7 @@ function mockApi(): Api {
     setTrayLabels: async () => {},
     hideDock: async () => hideDock,
     setHideDock: async (on) => void (hideDock = on),
+    installUpdate: async () => "installer",
   }
 }
 
