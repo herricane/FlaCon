@@ -14,7 +14,7 @@ const EN = {
   "hero.lede": "FlaCon speeds up game downloads on your Switch, Switch 2, PS5 or PS4 with one click. Finding servers, testing them, picking the fastest and switching when one slows down all happen on their own. There's nothing for you to manage.",
   "cta.download": "Download",
   "cta.other": "Other systems",
-  "phone.text": "FlaCon runs on a computer. Open this address in your computer's browser to download it:",
+  "phone.text": "FlaCon runs on computers and Android phones. Open this address in the browser on your computer or Android phone to download it:",
   "phone.copy": "Copy address",
   "ring.start": "Start",
   "ring.on": "Accelerating",
@@ -60,7 +60,7 @@ const EN = {
   "safety.1.text": "Downloads still come from Nintendo's and Sony's own CDNs; FlaCon only picks the fastest one. Every Switch and Switch 2 server must pass Nintendo's certificate check first.",
   "safety.2.title": "Delivered untouched",
   "safety.2.text": "Encrypted connections pass through as they are; FlaCon can't read or change them. Your console still verifies every game it downloads.",
-  "safety.3.title": "Runs only on your computer",
+  "safety.3.title": "Runs only on your own device",
   "safety.3.text": "No servers, no account, nothing uploaded.",
   "safety.4.title": "Free and open source",
   "safety.4.text": "All the code is on GitHub under the MIT License.",
@@ -76,10 +76,13 @@ const EN = {
   "dl.linux.req": "x86_64",
   "dl.linux.btn": "Download .deb",
   "dl.linux.note": "Install it with <code>sudo apt install ./file-name.deb</code> in a terminal.",
+  "dl.android.req": "Android 7.0 or later; the phone only needs the same Wi-Fi as your console",
+  "dl.android.btn": "Download .apk",
+  "dl.android.note": "Open the file on your phone and allow <b>installing apps from unknown sources</b> when asked. No computer needed.",
   "dl.more": "The command-line version and older releases are on <a href=\"https://github.com/herricane/FlaCon/releases\" rel=\"noopener\">GitHub Releases</a>.",
   "faq.title": "FAQ",
   "faq.1.q": "What do I need?",
-  "faq.1.a": "A computer (macOS, Windows or Linux) on the same router as your console, kept on while you download. A wired computer and a console on Wi-Fi is fine. Guest networks and Wi-Fi with AP isolation don't work.",
+  "faq.1.a": "A computer (macOS, Windows or Linux) or an Android phone on the same router as your console, kept on while you download. A wired computer and a console on Wi-Fi is fine. Guest networks and Wi-Fi with AP isolation don't work.",
   "faq.2.q": "Which consoles work?",
   "faq.2.a": "Nintendo Switch, Switch 2, PS5 and PS4.",
   "faq.3.q": "How much faster is it?",
@@ -90,6 +93,8 @@ const EN = {
   "faq.5.a": "Yes, TUN mode included. FlaCon goes around the proxy app to reach download servers; the console's other traffic still follows the proxy app's rules.",
   "faq.6.q": "What do I do when I'm finished?",
   "faq.6.a": "Click the ring to stop, then turn off the proxy on your console. Once FlaCon stops, a console with the proxy still on can't get online.",
+  "faq.8.q": "How do I use it on an Android phone?",
+  "faq.8.a": "Download the APK and install it on the phone, with the phone on the same Wi-Fi as your console. Open the app, click the ring to start, then enter the server and port shown in the app into the console's proxy settings. No computer needed.",
   "faq.7.q": "Is it free?",
   "faq.7.a": "Yes. The code is public on GitHub for anyone to read.",
   "foot.text": "FlaCon is an independent open-source project, not affiliated with Nintendo or Sony. Nintendo Switch and PlayStation are trademarks of their respective owners.",
@@ -100,8 +105,8 @@ const EN = {
 const DYNAMIC = {
   zh: {
     title: "FlaCon 主机下载加速 · Switch、Switch 2、PS5 下载慢怎么办",
-    description: "Switch 下载慢、PS5 下载龟速怎么办？FlaCon 一键加速 Switch、Switch 2、PS5、PS4 的游戏下载：自动找到最快的官方节点，改好主机代理就行。免费开源，Windows / macOS / Linux。",
-    os: { mac: "macOS 版", windows: "Windows 版", linux: "Linux 版" },
+    description: "Switch 下载慢、PS5 下载龟速怎么办？FlaCon 一键加速 Switch、Switch 2、PS5、PS4 的游戏下载：自动找到最快的官方节点，改好主机代理就行。免费开源，Windows / macOS / Linux / Android。",
+    os: { mac: "macOS 版", windows: "Windows 版", linux: "Linux 版", android: "Android 版" },
     free: "免费开源",
     finding: "正在寻找最快节点…",
     probing: "演示中。真实的 App 会在几秒内测完所有节点。",
@@ -116,8 +121,8 @@ const DYNAMIC = {
   },
   en: {
     title: "FlaCon · Faster Switch and PlayStation downloads",
-    description: "Slow Switch or PS5 downloads? FlaCon speeds up Switch, Switch 2, PS5 and PS4 game downloads with one click: it finds the fastest official CDN server on its own. Free and open source, for Windows, macOS and Linux.",
-    os: { mac: "for macOS", windows: "for Windows", linux: "for Linux" },
+    description: "Slow Switch or PS5 downloads? FlaCon speeds up Switch, Switch 2, PS5 and PS4 game downloads with one click: it finds the fastest official CDN server on its own. Free and open source, for Windows, macOS, Linux and Android.",
+    os: { mac: "for macOS", windows: "for Windows", linux: "for Linux", android: "for Android" },
     free: "Free and open source",
     finding: "Finding the fastest servers…",
     probing: "Demo. The real app tests every server within seconds.",
@@ -193,7 +198,8 @@ function detectOs() {
   if (forced) return forced
   const ua = navigator.userAgent
   const iPadOS = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1
-  if (iPadOS || /Android|iPhone|iPad|iPod|HarmonyOS|Mobile/i.test(ua)) return "phone"
+  if (/Android/i.test(ua)) return "android"
+  if (iPadOS || /iPhone|iPad|iPod|HarmonyOS|Mobile/i.test(ua)) return "phone"
   if (/Mac/i.test(ua)) return "mac"
   if (/Win/i.test(ua)) return "windows"
   if (/Linux|X11|CrOS/i.test(ua)) return "linux"

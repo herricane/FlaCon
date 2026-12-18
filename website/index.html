@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FlaCon 主机下载加速 · Switch、Switch 2、PS5 下载慢怎么办</title>
-<meta name="description" content="Switch 下载慢、PS5 下载龟速怎么办？FlaCon 一键加速 Switch、Switch 2、PS5、PS4 的游戏下载：自动找到最快的官方节点，改好主机代理就行。免费开源，Windows / macOS / Linux。">
+<meta name="description" content="Switch 下载慢、PS5 下载龟速怎么办？FlaCon 一键加速 Switch、Switch 2、PS5、PS4 的游戏下载：自动找到最快的官方节点，改好主机代理就行。免费开源，Windows / macOS / Linux / Android。">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <meta property="og:title" content="FlaCon 主机下载加速 · Switch、Switch 2、PS5 下载慢怎么办">
 <meta property="og:description" content="让 Switch 和 PlayStation 从最快的官方节点下载。点一下就开始，免费开源。">
@@ -33,7 +33,7 @@
       "name": "FlaCon",
       "url": "https://flacon.top/",
       "applicationCategory": "UtilitiesApplication",
-      "operatingSystem": "Windows 10, Windows 11, macOS, Ubuntu, Debian",
+      "operatingSystem": "Windows 10, Windows 11, macOS, Ubuntu, Debian, Android",
       "description": "一键加速 Switch、Switch 2、PS5、PS4 的游戏下载：自动测速并选择最快的任天堂和索尼官方 CDN 节点，纯本地运行，免费开源。",
       "inLanguage": "zh-CN",
       "isAccessibleForFree": true,
@@ -54,7 +54,7 @@
         {
           "@type": "Question",
           "name": "FlaCon 需要什么条件？",
-          "acceptedAnswer": { "@type": "Answer", "text": "一台电脑（macOS、Windows 或 Linux），和主机连在同一个路由器上，下载时保持开机。电脑插网线、主机连 Wi-Fi 也可以。访客网络或开了 AP 隔离的 Wi-Fi 不行。" }
+          "acceptedAnswer": { "@type": "Answer", "text": "一台电脑（macOS、Windows 或 Linux）或一部安卓手机，和主机连在同一个路由器上，下载时保持开机。电脑或手机插网线、主机连 Wi-Fi 也可以。访客网络或开了 AP 隔离的 Wi-Fi 不行。" }
         },
         {
           "@type": "Question",
@@ -75,6 +75,11 @@
           "@type": "Question",
           "name": "开着 Clash 之类的代理软件能用吗？",
           "acceptedAnswer": { "@type": "Answer", "text": "能，TUN 模式也可以。FlaCon 会自动绕开代理软件去连下载节点，主机的其它流量照旧按代理软件的规则走。" }
+        },
+        {
+          "@type": "Question",
+          "name": "安卓手机怎么用？",
+          "acceptedAnswer": { "@type": "Answer", "text": "下载 APK 安装到手机，让手机和主机连同一个 Wi-Fi。打开 App 点圆环开始加速，再把 App 里显示的服务器和端口填进主机的代理设置。手机上不需要电脑。" }
         },
         {
           "@type": "Question",
@@ -130,7 +135,7 @@
       <p class="cta-meta" id="cta-meta"></p>
 
       <div class="phone" id="cta-phone" hidden>
-        <p data-i18n="phone.text">FlaCon 是电脑软件。请在电脑的浏览器里打开下面的网址下载：</p>
+        <p data-i18n="phone.text">FlaCon 支持电脑和安卓手机。请在电脑或安卓手机的浏览器里打开下面的网址下载：</p>
         <div class="phone-row">
           <code id="site-url"></code>
           <button class="button primary small" id="copy-url" type="button" data-i18n="phone.copy">复制网址</button>
@@ -240,7 +245,7 @@
         <p data-i18n="safety.2.text">加密的连接原样转发，FlaCon 看不到也改不了。下载的游戏仍由主机自己校验。</p>
       </div>
       <div>
-        <h3 data-i18n="safety.3.title">只在你的电脑上运行</h3>
+        <h3 data-i18n="safety.3.title">只在你自己的设备上运行</h3>
         <p data-i18n="safety.3.text">没有服务器，不用账号，不上传任何数据。</p>
       </div>
       <div>
@@ -278,6 +283,14 @@
         <a class="button primary" data-file="linux"><span data-i18n="dl.linux.btn">下载 .deb</span> <span class="size"></span></a>
         <p class="note" data-i18n="dl.linux.note">在终端里运行 <code>sudo apt install ./文件名.deb</code> 安装。</p>
       </div>
+      <div class="platform" data-os="android">
+        <div class="platform-name">
+          <h3>Android</h3>
+          <p data-i18n="dl.android.req">安卓 7.0 及以上，手机和主机连同一个 Wi-Fi 即可</p>
+        </div>
+        <a class="button primary" data-file="android"><span data-i18n="dl.android.btn">下载 .apk</span> <span class="size"></span></a>
+        <p class="note" data-i18n="dl.android.note">在手机上打开下载的文件，按提示允许<b>安装未知来源的应用</b>。不用电脑。</p>
+      </div>
     </div>
     <p class="more" data-i18n="dl.more">命令行版和历史版本在 <a href="https://github.com/herricane/FlaCon/releases" rel="noopener">GitHub Releases</a>。</p>
   </section>
@@ -286,7 +299,7 @@
     <h2 id="faq-title" data-i18n="faq.title">常见问题</h2>
     <details>
       <summary data-i18n="faq.1.q">需要什么条件？</summary>
-      <p data-i18n="faq.1.a">一台电脑（macOS、Windows 或 Linux），和主机连在同一个路由器上，下载时保持开机。电脑插网线、主机连 Wi-Fi 也可以。访客网络或开了 AP 隔离的 Wi-Fi 不行。</p>
+      <p data-i18n="faq.1.a">一台电脑（macOS、Windows 或 Linux）或一部安卓手机，和主机连在同一个路由器上，下载时保持开机。电脑或手机插网线、主机连 Wi-Fi 也可以。访客网络或开了 AP 隔离的 Wi-Fi 不行。</p>
     </details>
     <details>
       <summary data-i18n="faq.2.q">支持哪些主机？</summary>
@@ -307,6 +320,10 @@
     <details>
       <summary data-i18n="faq.6.q">用完要做什么？</summary>
       <p data-i18n="faq.6.a">点圆环停止，然后把主机的代理设置关掉。FlaCon 停止后，还开着代理的主机会上不了网。</p>
+    </details>
+    <details>
+      <summary data-i18n="faq.8.q">安卓手机怎么用？</summary>
+      <p data-i18n="faq.8.a">下载 APK 安装到手机，让手机和主机连同一个 Wi-Fi。打开 App 点圆环开始加速，再把 App 里显示的服务器和端口填进主机的代理设置。手机上不需要电脑。</p>
     </details>
     <details>
       <summary data-i18n="faq.7.q">收费吗？</summary>
