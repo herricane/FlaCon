@@ -354,6 +354,10 @@ fn status_of(session: Option<&Session>, port: u16) -> FfiStatus {
 /// must not take ownership of it or close it.
 #[uniffi::export]
 pub fn install_socket_hook(listener: std::sync::Arc<dyn SocketHookListener>) {
+    // Only Android uses this; the socket fd is a Unix file descriptor. Other platforms have no
+    // fd to hand over, so the hook is a no-op there (and the crate still builds in workspace
+    // tests on Windows).
+    #[cfg(unix)]
     netenv::install_socket_hook(Box::new(move |socket| {
         use std::os::fd::AsRawFd;
         // The app decides whether to bind (it knows whether a VPN is running) and reports the
@@ -362,6 +366,10 @@ pub fn install_socket_hook(listener: std::sync::Arc<dyn SocketHookListener>) {
         listener.bind_socket(socket.as_raw_fd());
         Ok(())
     }));
+    #[cfg(not(unix))]
+    {
+        let _ = listener;
+    }
 }
 
 /// Installed by [`install_socket_hook`].
