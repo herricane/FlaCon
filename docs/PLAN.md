@@ -8,7 +8,7 @@
 |---|---|---|
 | 主机 | Switch → PS4/PS5 | Xbox（DNS 模式，暂不做） |
 | 接入方式 | HTTP 代理（CONNECT 透传 + 明文 HTTP 转发） | DNS 模式 |
-| 终端 | 桌面 CLI（Win/Mac/Linux）、桌面 GUI（Tauri 2，含菜单栏 / 托盘，已完成） | Android（Capacitor 复用 React 界面 + uniffi） |
+| 终端 | 桌面 CLI（Win/Mac/Linux）、桌面 GUI（Tauri 2，含菜单栏 / 托盘，已完成）、Android（Capacitor 复用 React 界面 + uniffi，已完成，真机待测） | — |
 | 不做 | iOS、UDP 联机加速、MITM | — |
 | 语言 | 代码、注释、日志/CLI 输出、README 用英文（中文 README 见 `README.zh-CN.md`，两者同步更新）；开发计划用中文 | GUI 中英双语，默认跟随系统语言，可手动切换 |
 | 运行环境 | 假定运行 FlaCon 的设备**没有**开启系统代理 / TUN 虚拟网卡类软件 | 高阶功能：与代理软件共存（见下） |
@@ -113,7 +113,7 @@ data/         platforms.toml（域名池）、seeds.json（种子 IP）
 发布流程已提前搭好：推送 `v*` 标签后 GitHub Actions 自动构建并发布到 Releases（`-alpha` 等带横线的版本标为预发布）：
 - 命令行：macOS（universal）、Windows、Linux（musl 静态）二进制；
 - 桌面版：macOS universal `.dmg`、Windows NSIS `-setup.exe`、Ubuntu / Debian `.deb`（不做 AppImage 和 `.msi`）；
-- 安卓版：未签名的 debug APK（`assembleDebug`），只放在 GitHub Releases，官网暂不提供。
+- 安卓版：debug 签名的 APK（`assembleDebug`），GitHub Releases 和官网都提供（alpha.16 起官网下载区与安卓端首屏直接给 APK）。
 
 启动时各组并行测速，约 3 秒全部选点完成。
 
@@ -125,7 +125,7 @@ data/         platforms.toml（域名池）、seeds.json（种子 IP）
 | 3 | PS 域名池（平台 ID `ps`）、明文 HTTP keep-alive、HTTP 组按建连测速；SOCKS5 上游挪到“与代理软件共存”高阶功能 | PS 真机实测 | 功能完成，真机待测 |
 | 4 | Tauri 桌面 GUI | Win/Mac 启停、实时状态 | macOS 已实测；Windows / Ubuntu 待测 |
 | 4.5 | 官网、自动更新、种子自动更新、菜单栏 / 托盘 | 见下面各节 | 官网 ✅、种子自动更新 ✅、自动更新 ✅（alpha.6 → alpha.7 实测成功），菜单栏 / 托盘 ✅（2026-12-10，见「菜单栏 / 托盘」） |
-| 5 | uniffi + Android（Capacitor 复用 React 界面、前台服务、通知栏停止） | 真机联调 | APK 可构建，真机待测（见「待测试」C 组） |
+| 5 | uniffi + Android（Capacitor 复用 React 界面、前台服务、通知栏停止） | 真机联调 | APK 可构建，已装上手机（alpha.15），C 组待测 |
 | 6 | 远程配置 + 镜像、合规声明、安装包 | 正式版 GitHub Release | 远程配置 ✅（2026-12-10，见「远程配置」）；其余未开始（不做签名公证，见「决定」）。前置：A、B、C 三组测试通过 |
 
 ## 待测试（真机，2026-12-09 起）
@@ -181,11 +181,12 @@ A1、A2、B1、B2、C1、C2 全部通过，就打 `0.2.0-beta.1`。D 组不阻�
 | 日期 | 项目 | 结果 |
 |---|---|---|
 | 2026-12-10 | A1 Switch 2《守望先锋》 | 走 `switch2-atum`（Akamai），约 20+ MB/s（Wi-Fi，千兆宽带），缺不开代理的对照 |
+| 2026-12-14 | A1 Switch 2《守望先锋》（alpha.15） | 走 `switch2-atum`（Akamai），节点 23.200.143.11，5 路并发，稳定阶段每 30 秒平均 23.0～23.6 MB/s；开头首轮完整发现期间有一次降到 14.5 MB/s。仍缺不开代理的对照 |
 
 ## 官网（已上线，2026-12-09）
 - 地址 https://flacon.top （也有 www）。域名在腾讯云购买，DNS 托管在 Cloudflare，网站放在 Cloudflare Pages（项目名 `flacon`）。国内不翻墙实测：电脑、手机、微信内均可打开和下载。
-- `website/` 是纯静态页面，没有构建步骤：默认中文，可切英文；颜色模式有跟随系统 / 浅色 / 深色。首屏圆环、「主机设置」卡片、设置页按桌面版的字体、配色和布局仿制。手机上提示改用电脑打开并可复制网址；微信内提示「在浏览器打开」。
-- 部署：`.github/workflows/website.yml` 在网站改动、每次发版后（或手动）运行，把最新版本的桌面安装包复制到 `/dl/` 并生成 `release.js`（版本、文件名、大小）。安装包都小于 Pages 单文件 25 MiB 的上限，所以不用 R2，下载也不依赖 GitHub。密钥：`CLOUDFLARE_API_TOKEN`（只需 Cloudflare Pages: Edit）、`CLOUDFLARE_ACCOUNT_ID`。
+- `website/` 是纯静态页面，没有构建步骤：默认中文，可切英文；颜色模式有跟随系统 / 浅色 / 深色。首屏圆环、「主机设置」卡片、设置页按桌面版的字体、配色和布局仿制。安卓手机访问时首屏按钮直接下载 APK；其他手机（iPhone 等）提示用电脑或安卓手机打开并可复制网址；微信内提示「在浏览器打开」。
+- 部署：`.github/workflows/website.yml` 在网站改动、每次发版后（或手动）运行，把最新版本的桌面安装包和安卓 APK 复制到 `/dl/` 并生成 `release.js`（版本、文件名、大小）。安装包都小于 Pages 单文件 25 MiB 的上限，所以不用 R2，下载也不依赖 GitHub。密钥：`CLOUDFLARE_API_TOKEN`（只需 Cloudflare Pages: Edit）、`CLOUDFLARE_ACCOUNT_ID`。
 - 访问统计：用 Cloudflare Web Analytics（不用 cookie，免费），在 Pages 项目里开启。只统计官网访问，与 App「不上报数据」无关。
 
 ## 自动更新（已上线，2026-12-09 实测 alpha.6 → alpha.7 升级成功）
@@ -193,6 +194,7 @@ A1、A2、B1、B2、C1、C2 全部通过，就打 `0.2.0-beta.1`。D 组不阻�
 - **签名**：updater 用自己的密钥对（minisign）校验更新包，不需要苹果 / 微软证书。私钥存为 GitHub 密钥 `TAURI_SIGNING_PRIVATE_KEY`，并在本地备份；私钥丢失后，已安装的版本就再也收不到更新。
 - **产物**：发版时同时生成 macOS 的 `.app.tar.gz` 和 Windows 的 `-setup.exe`，以及各自的 `.sig`。官网工作流据此生成 `/update/latest.json`。macOS universal 包同时填 `darwin-aarch64` 和 `darwin-x86_64`。
 - **Linux**：updater 只支持 AppImage，不支持 `.deb`，所以 Ubuntu 上只提示有新版本，并打开官网下载。
+- **Android**：APK 不能自更新，和 Linux 走同一条路径：拉取 `latest.json`，有新版本时底栏显示「新版本 vX」，点击用浏览器打开 flacon.top（首屏直接给 APK）。目前每次 CI 构建都用新生成的 debug 签名，旧版本上直接装新 APK 会因签名不一致失败，需要先卸载；要真正做 App 内下载安装，得先固定签名并补原生安装逻辑（见「Android」一节）。
 - **交互**：启动时检查一次，之后每 6 小时检查一次，失败时静默。有新版本时，底栏版本号旁出现「新版本 vX」。点击后下载（显示进度）、安装并重启。正在加速时第一次点击只提示「更新会停止加速，再点一次」，确认后先停止加速再下载。Linux 上点击则打开官网。
 - **本地打包**：打安装包需要设置 `TAURI_SIGNING_PRIVATE_KEY`（见 `crates/gui/README.md`）；没有私钥时可以关掉 updater 产物再打包。
 - 第一个带自动更新的版本（alpha.6）发布后，要等到下一个版本发布，才能端到端验证升级。
@@ -210,6 +212,14 @@ A1、A2、B1、B2、C1、C2 全部通过，就打 `0.2.0-beta.1`。D 组不阻�
 - **App 侧**：桌面版启动时和每 6 小时在后台拉取，命令行 `flacon run` 启动前最多等 5 秒。校验通过且比缓存新才写入缓存（配置目录下 `remote-config.json` + `.sig`），下次开始加速时生效。缓存无效、格式不认识（`schema` 不是 1）或拉取失败时，用内置数据。
 - **例外**：用户自定义了 catalog / seeds 文件时用自定义的；`flacon discover` 永远用内置数据（它生成的种子要和仓库里的域名列表对应）；debug 构建默认不用远程配置（`remote_config = false`），方便开发时修改 `data/`。
 - **兼容**：远程配置里的 `platforms.toml` 如果用了老版本不认识的字段，老版本解析失败后退回内置数据，不会出错。改格式时把 `schema` 加一。
+
+## Android（已实现，alpha.15 起装机，真机待测）
+- 实现：`crates/gui/android` 是 Capacitor 外壳，WebView 里跑同一套 React 界面；`crates/ffi` 用 uniffi 把 `flacon-core` 暴露给 Kotlin（`FlaConPlugin.kt`），JS 侧在 `crates/gui/src/lib/api.ts` 按 `Capacitor.getPlatform()` 切换实现。
+- 加速跑在前台服务里（`ProxyService`），关掉界面或切走不会停；通知栏有「停止」按钮，状态栏用小图标。
+- 绕开代理 App（VPN）用 `install_socket_hook`：Kotlin 侧检测 VPN 并取底层 Wi-Fi 的 `Network`，对每个出站 socket 调 `Network.bindSocket`（见「后续高阶功能」）。
+- 图标与启动画面：自适应图标（`mipmap-anydpi-v26`）和旧式各密度图标、以及 splash 都由 `crates/gui/android/make_icons.py` 从 `crates/gui/app_icon.png` 生成（alpha.16 起替换掉 Capacitor 模板图标）。
+- 版本与更新：底栏版本号来自 `Cargo.toml`；更新检查走官网 `latest.json`（同桌面 Linux 逻辑），只提示「新版本 vX」，点击用浏览器打开 flacon.top 手动下载安装。APK 目前是 debug 签名，且 CI 每次构建都会重新生成签名密钥，所以旧版本上不能直接覆盖安装（签名不一致），需要先卸载。
+- 真机测试项见「待测试」C 组。
 
 ## 菜单栏 / 托盘（已实现，2026-12-10）
 参考 Magpie 的交互：常驻菜单栏 / 托盘，左键弹出简化面板，右键打开菜单。
